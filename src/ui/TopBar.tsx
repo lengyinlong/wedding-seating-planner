@@ -5,6 +5,8 @@ import { useDialog } from '../canvas/tools'
 import { canSaveInPlace } from '../io/files'
 import { fitTo, zoomBy } from '../canvas/view'
 import { layoutBounds } from '../model/bounds'
+import { IS_MAC, kbd, tip } from './shortcuts'
+import { toggleFullscreen, togglePanel, usePanels } from './panels'
 
 const MODES: { id: Mode; label: string; hint: string }[] = [
   { id: 'design', label: 'Design', hint: 'Room, tables and fixtures' },
@@ -33,26 +35,30 @@ export function TopBar() {
       <input className="plan-name" aria-label="Wedding name" value={name} onChange={(e) => mutate((d) => void (d.name = e.target.value))} />
       <nav className="modes" role="tablist" aria-label="Mode">
         {MODES.map((m) => (
-          <button key={m.id} role="tab" aria-selected={mode === m.id} className={mode === m.id ? 'active' : ''} title={m.hint} onClick={() => setUi({ mode: m.id, selection: [], tool: null })}>
+          <button key={m.id} role="tab" aria-selected={mode === m.id} className={mode === m.id ? 'active' : ''} title={`${m.hint} (${kbd(`alt+${MODES.indexOf(m) + 1}`)})`} onClick={() => setUi({ mode: m.id, selection: [], tool: null })}>
             {m.label}
           </button>
         ))}
       </nav>
       <div className="actions">
-        <button className="icon" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">
+        <button className="icon" onClick={undo} disabled={!canUndo} title={tip('Undo', 'mod+z')} aria-label="Undo">
           ↶
         </button>
-        <button className="icon" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
+        <button className="icon" onClick={redo} disabled={!canRedo} title={tip('Redo', IS_MAC ? 'mod+shift+z' : 'mod+y')} aria-label="Redo">
           ↷
         </button>
         <span className="sep" />
         <button onClick={() => open({ kind: 'wizard' })}>New</button>
-        <button onClick={() => openFile()}>Open…</button>
-        <button className={dirty ? 'primary' : ''} onClick={() => saveToFile()} title={canSaveInPlace ? (handle ? `Save to ${handle}` : 'Save to a file on your computer') : 'Download your plan file'}>
+        <button onClick={() => openFile()} title={tip('Open a plan file', 'mod+o')}>
+          Open…
+        </button>
+        <button className={dirty ? 'primary' : ''} onClick={() => saveToFile()} title={`${canSaveInPlace ? (handle ? `Save to ${handle}` : 'Save to a file on your computer') : 'Download your plan file'} (${kbd('mod+s')})`}>
           {canSaveInPlace ? 'Save' : 'Download'}
           {dirty && <span className="dot" aria-label="unsaved changes" />}
         </button>
-        <button onClick={() => open({ kind: 'export' })}>Export / Print</button>
+        <button onClick={() => open({ kind: 'export' })} title={tip('Export or print', 'mod+p')}>
+          Export / Print
+        </button>
         <button className={showProgramme ? 'active' : ''} onClick={() => setUi({ showProgramme: !showProgramme })} title="Glance at the order of service" aria-pressed={showProgramme}>
           Order of service
         </button>
@@ -62,7 +68,10 @@ export function TopBar() {
         <button className="icon" onClick={() => open({ kind: 'settings' })} title="Plan settings" aria-label="Settings">
           ⚙
         </button>
-        <button className="icon" onClick={() => open({ kind: 'help' })} title="Help & shortcuts" aria-label="Help">
+        <button className="icon" onClick={() => open({ kind: 'display' })} title={tip('Display & accessibility: dark mode, text size, fonts, colourblind mode', 'mod+,')} aria-label="Display and accessibility">
+          Aa
+        </button>
+        <button className="icon" onClick={() => open({ kind: 'help' })} title={tip('Help & keyboard shortcuts', '?')} aria-label="Help">
           ?
         </button>
       </div>
@@ -76,6 +85,8 @@ export function LayoutTabs() {
   const layoutId = useUi((s) => s.layoutId)
   const setUi = useUi((s) => s.set)
   const settings = usePlan((s) => s.data.settings)
+  const panels = usePanels()
+  const immersive = useUi((s) => !!s.immersive)
 
   const openDialog = useDialog((s) => s.open)
   const add = () => openDialog({ kind: 'add-layout' })
@@ -108,10 +119,21 @@ export function LayoutTabs() {
         + Layout
       </button>
       <div className="zoom">
-        <button className="icon" onClick={() => zoomBy(1 / 1.25)} aria-label="Zoom out">
+        <button className="icon" onClick={() => togglePanel('left')} aria-pressed={panels.left} title={tip(panels.left ? 'Hide left panel' : 'Show left panel', 'mod+[')} aria-label="Left panel">
+          ◧
+        </button>
+        <button className="icon" onClick={() => togglePanel('right')} aria-pressed={panels.right} title={tip(panels.right ? 'Hide right panel' : 'Show right panel', 'mod+]')} aria-label="Right panel">
+          ◨
+        </button>
+        <button className="icon" onClick={toggleFullscreen} aria-pressed={immersive} title={tip(immersive ? 'Leave full screen' : 'Full screen', 'f')} aria-label={immersive ? 'Leave full screen' : 'Full screen'}>
+          ⛶
+        </button>
+        <span className="sep" aria-hidden />
+        <button className="icon" onClick={() => zoomBy(1 / 1.25)} aria-label="Zoom out" title={tip('Zoom out', 'mod+-')}>
           −
         </button>
         <button
+          title={tip('Zoom to fit', 'mod+0')}
           onClick={() => {
             const l = layouts.find((x) => x.id === layoutId) ?? layouts[0]
             fitTo(layoutBounds(l, settings.chairDepth))
@@ -119,7 +141,7 @@ export function LayoutTabs() {
         >
           Fit
         </button>
-        <button className="icon" onClick={() => zoomBy(1.25)} aria-label="Zoom in">
+        <button className="icon" onClick={() => zoomBy(1.25)} aria-label="Zoom in" title={tip('Zoom in', 'mod+=')}>
           +
         </button>
       </div>

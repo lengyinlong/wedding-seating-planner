@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { openFile, startPersistence } from './io/persist'
+import { applyPrefs } from './store/prefs'
+
+applyPrefs()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

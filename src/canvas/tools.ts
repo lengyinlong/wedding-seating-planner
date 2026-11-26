@@ -15,6 +15,8 @@ export type Dialog =
   | { kind: 'settings' }
   | { kind: 'new-plan' }
   | { kind: 'help' }
+  | { kind: 'display' }
+  | { kind: 'guest-grid' }
   | { kind: 'dwg' }
   | { kind: 'generate' }
   | { kind: 'add-layout' }

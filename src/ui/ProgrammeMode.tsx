@@ -1,3 +1,4 @@
+import { Workspace } from './Workspace'
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import { FIXTURE_BY_KIND } from '../model/catalog'
 import { newId } from '../model/factory'
@@ -15,15 +16,14 @@ export function ProgrammeMode() {
   const [activeId, setActiveId] = useState<string | null>(null)
   const active = programmes.find((p) => p.id === activeId) ?? programmes[0]
   return (
-    <div className="workspace programme-ws">
-      <aside className="left" aria-label="Events">
-        <EventList activeId={active?.id} onPick={setActiveId} />
-      </aside>
-      <main className="center prog-main">{active ? <ProgrammeEditor p={active} /> : <EmptyProgramme onCreated={setActiveId} />}</main>
-      <aside className="right" aria-label="People and printouts">
-        <PeoplePanel />
-      </aside>
-    </div>
+    <Workspace
+      className="programme-ws"
+      leftLabel="Events"
+      rightLabel="People and printouts"
+      left={<EventList activeId={active?.id} onPick={setActiveId} />}
+      center={<div className="prog-main">{active ? <ProgrammeEditor p={active} /> : <EmptyProgramme onCreated={setActiveId} />}</div>}
+      right={<PeoplePanel />}
+    />
   )
 }
 

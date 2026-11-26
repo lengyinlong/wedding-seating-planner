@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Circle, Group, Image as KImage, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva'
 import type Konva from 'konva'
 import { FixtureNode } from './FixtureNode'
@@ -13,8 +13,10 @@ import { spacingIssues } from '../model/spacing'
 import { seatingForLayout } from '../model/seating'
 import { formatLength, MM_PER_FOOT } from '../model/units'
 import { mutateLayout, toast, useActiveLayout, useAssets, usePlan, useUi } from '../store/store'
-import { colourMap, filtersActive, guestColour, matchesFilters, matchesSearch } from '../ui/guestView'
+import { colourLetters, colourKey, colourMap, filtersActive, guestColour, matchesFilters, matchesSearch } from '../ui/guestView'
+import { useIsDark, usePrefs } from '../store/prefs'
 import { finishCalibration, finishRoom, useDialog } from './tools'
+import { ContextMenu, type MenuState } from './ContextMenu'
 
 function useHtmlImage(url: string | undefined) {
   const [img, setImg] = useState<HTMLImageElement | null>(null)
@@ -49,6 +51,29 @@ export function PlanCanvas() {
   const bgImg = useHtmlImage(bgUrl)
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
   const [dropHit, setDropHit] = useState<{ tableId: string; seat?: number } | null>(null)
+  const [menu, setMenu] = useState<MenuState | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
+  // Hold Space to pan (like Canva / Figma): items stop being draggable so the whole plan moves.
+  const [spaceHeld, setSpaceHeld] = useState(false)
+  useEffect(() => {
+    const free = (t: EventTarget | null) => !(t as HTMLElement | null)?.closest?.('input, textarea, select, button, [contenteditable], [role=menu]')
+    const down = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !e.repeat && free(e.target)) {
+        e.preventDefault()
+        setSpaceHeld(true)
+      }
+    }
+    const up = (e: KeyboardEvent) => e.code === 'Space' && setSpaceHeld(false)
+    const blur = () => setSpaceHeld(false)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
+    }
+  }, [])
 
   const design = mode === 'design'
   const seatingMode = mode === 'seating'
@@ -100,12 +125,15 @@ export function PlanCanvas() {
     return m
   }, [design, layout, settings])
   const fActive = filtersActive(filters) || !!search.trim()
+  const cb = usePrefs((s) => s.colourblind)
+  const dark = useIsDark()
   const cmap = useMemo(() => colourMap(guests, colourBy), [guests, colourBy])
+  const letters = useMemo(() => (cb ? colourLetters(cmap, colourBy) : null), [cb, cmap, colourBy])
   const guestById = useMemo(() => {
     const m = new Map<string, ChairGuest>()
-    for (const g of guests) m.set(g.id, { guest: g, colour: guestColour(g, colourBy, cmap), dim: fActive && !(matchesFilters(g, filters) && matchesSearch(g, search)) })
+    for (const g of guests) m.set(g.id, { guest: g, colour: guestColour(g, colourBy, cmap), dim: fActive && !(matchesFilters(g, filters) && matchesSearch(g, search)), letter: letters?.[colourKey(g, colourBy)] })
     return m
-  }, [guests, colourBy, cmap, fActive, filters, search])
+  }, [guests, colourBy, cmap, fActive, filters, search, letters])
 
   const worldPointer = () => {
     const st = stageRef.current
@@ -114,7 +142,7 @@ export function PlanCanvas() {
   }
 
   const select = (id: string, e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
-    if (tool) return
+    if (tool || ('button' in e.evt && e.evt.button === 2)) return
     e.cancelBubble = true
     const additive = 'shiftKey' in e.evt && (e.evt.shiftKey || e.evt.metaKey || e.evt.ctrlKey)
     if (additive) setUi({ selection: selection.includes(id) ? selection.filter((s) => s !== id) : [...selection, id] })
@@ -122,6 +150,7 @@ export function PlanCanvas() {
   }
 
   const onStageClick = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+    if ('button' in e.evt && e.evt.button === 2) return // right-click is handled by the context menu
     const p = worldPointer()
     if (!p) return
     if (!tool) {
@@ -181,15 +210,44 @@ export function PlanCanvas() {
     }
   }
 
+  // Canva-style wheel: scroll pans (Shift = sideways), Ctrl/⌘ + scroll or trackpad pinch zooms.
   const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
-    e.evt.preventDefault()
+    const ev = e.evt
+    ev.preventDefault()
     const st = stageRef.current
-    const p = st?.getPointerPosition()
-    if (!p) return
-    if (e.evt.ctrlKey || !e.evt.shiftKey) {
-      const factor = Math.exp(-e.evt.deltaY * (e.evt.ctrlKey ? 0.01 : 0.0015))
-      zoomBy(factor, p)
+    const v = useView.getState()
+    const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? v.height : 1
+    if (ev.ctrlKey || ev.metaKey) {
+      const p = st?.getPointerPosition()
+      if (!p) return
+      zoomBy(Math.exp(-ev.deltaY * unit * 0.01), p)
+      return
     }
+    let dx = ev.deltaX * unit
+    let dy = ev.deltaY * unit
+    // Windows mice don't swap axes for Shift + wheel on their own; macOS already does.
+    if (ev.shiftKey && dx === 0) [dx, dy] = [dy, 0]
+    v.set({ x: v.x - dx, y: v.y - dy })
+  }
+
+  const onContextMenu = (e: Konva.KonvaEventObject<PointerEvent>) => {
+    e.evt.preventDefault()
+    if (tool) return
+    const p = stageRef.current?.getPointerPosition()
+    const w = worldPointer()
+    if (!p || !w) return
+    // Find the table/fixture under the pointer (walk up from the clicked shape).
+    let id: string | null = null
+    for (let n: Konva.Node | null = e.target; n && n !== e.target.getStage(); n = n.getParent()) {
+      const nid = n.id()
+      if (nid && (layout.tables.some((t) => t.id === nid) || layout.fixtures.some((f) => f.id === nid))) {
+        id = nid
+        break
+      }
+    }
+    // Like Canva: right-clicking an unselected item selects just that item.
+    if (design && id && !selection.includes(id)) setUi({ selection: [id] })
+    setMenu({ x: p.x, y: p.y, world: w, onItem: design && !!id })
   }
 
   // Pinch-to-zoom for tablets.
@@ -276,11 +334,12 @@ export function PlanCanvas() {
     const maxX = Math.ceil((b.maxX + pad) / step) * step
     const maxY = Math.ceil((b.maxY + pad) / step) * step
     const lines: React.ReactNode[] = []
+    const gridColour = dark ? '#3a342c' : '#e4ded3'
     const sw = 1 / view.scale
-    for (let x = minX; x <= maxX; x += step) lines.push(<Line key={'x' + x} points={[x, minY, x, maxY]} stroke="#e4ded3" strokeWidth={sw} listening={false} />)
-    for (let y = minY; y <= maxY; y += step) lines.push(<Line key={'y' + y} points={[minX, y, maxX, y]} stroke="#e4ded3" strokeWidth={sw} listening={false} />)
+    for (let x = minX; x <= maxX; x += step) lines.push(<Line key={'x' + x} points={[x, minY, x, maxY]} stroke={gridColour} strokeWidth={sw} listening={false} />)
+    for (let y = minY; y <= maxY; y += step) lines.push(<Line key={'y' + y} points={[minX, y, maxX, y]} stroke={gridColour} strokeWidth={sw} listening={false} />)
     return lines
-  }, [showGrid, layout, view.scale, units, settings.chairDepth])
+  }, [showGrid, layout, view.scale, units, settings.chairDepth, dark])
 
   const outline = layout.room.outline
   const px = 1 / view.scale // one screen pixel in mm
@@ -288,7 +347,7 @@ export function PlanCanvas() {
   return (
     <div
       ref={containerRef}
-      className={`canvas-wrap ${tool ? 'tool-active' : ''}`}
+      className={`canvas-wrap ${tool ? 'tool-active' : ''} ${spaceHeld ? 'panning' : ''}`}
       onDragOver={onDragOver}
       onDragLeave={() => setDropHit(null)}
       onDrop={onDrop}
@@ -311,6 +370,7 @@ export function PlanCanvas() {
           if (e.target === e.target.getStage()) view.set({ x: e.target.x(), y: e.target.y() })
         }}
         onWheel={onWheel}
+        onContextMenu={onContextMenu}
         onClick={onStageClick}
         onTap={onStageClick}
         onTouchMove={onTouchMove}
@@ -332,7 +392,7 @@ export function PlanCanvas() {
           )}
           {outline.length >= 3 && (
             <>
-              <Line name="room" points={outline.flatMap((p) => [p.x, p.y])} closed fill={layout.background ? undefined : 'rgba(255,255,255,0.85)'} stroke="#3d3326" strokeWidth={Math.max(60, 2 * px)} />
+              <Line name="room" points={outline.flatMap((p) => [p.x, p.y])} closed fill={layout.background ? undefined : dark ? 'rgba(255,255,255,0.94)' : 'rgba(255,255,255,0.85)'} stroke="#3d3326" strokeWidth={Math.max(60, 2 * px)} />
               {design &&
                 outline.map((p, i) => {
                   const q = outline[(i + 1) % outline.length]
@@ -357,7 +417,7 @@ export function PlanCanvas() {
                 key={f.id}
                 f={f}
                 selected={design && selection.includes(f.id)}
-                draggable={design && !tool}
+                draggable={design && !tool && !spaceHeld}
                 dim={seatingMode}
                 exitClearance={settings.exitClearance}
                 showClearance={design}
@@ -372,7 +432,7 @@ export function PlanCanvas() {
               table={t}
               settings={settings}
               selected={selection.includes(t.id)}
-              draggable={design && !tool}
+              draggable={design && !tool && !spaceHeld}
               seating={seatingMode ? seating[t.id] : undefined}
               guestById={guestById}
               showNames={seatingMode && view.scale > 0.025}
@@ -382,6 +442,7 @@ export function PlanCanvas() {
               issue={issueBy[t.id]}
               dropTarget={dropHit?.tableId === t.id ? { seat: dropHit.seat } : null}
               snap={snap}
+              cb={cb}
               onSelect={(e) => (design ? select(t.id, e) : undefined)}
               onMove={(x, y) => {
                 // Move all selected tables together if this one is part of a multi-selection.
@@ -444,6 +505,7 @@ export function PlanCanvas() {
         </Layer>
       </Stage>
       <ScaleBar />
+      {menu && <ContextMenu menu={menu} onClose={closeMenu} />}
     </div>
   )
 }

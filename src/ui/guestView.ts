@@ -91,3 +91,42 @@ export function shortName(name: string): string {
   const first = n.split(/\s+/)[0]
   return first.length <= 12 ? first : n.slice(0, 10) + '…'
 }
+
+/**
+ * Colourblind mode: a short letter for each colour group, so colour is never the only signal.
+ * Side and RSVP use fixed letters; groups/dietary use the shortest unique prefix.
+ */
+export function colourLetters(map: Record<string, string>, by: ColourBy): Record<string, string> {
+  if (by === 'side') return { bride: 'B', groom: 'G', both: '&', '': '–' }
+  if (by === 'rsvp') return { attending: '✓', pending: '?', declined: '✕' }
+  if (by === 'none') return {}
+  const keys = Object.keys(map).filter((k) => !k.startsWith('('))
+  const out: Record<string, string> = {}
+  for (const k of Object.keys(map)) if (k.startsWith('(')) out[k] = '–'
+  const clean = (k: string) => k.replace(/[^\p{L}\p{N}]/gu, '') || k
+  const taken = new Set<string>()
+  for (const k of keys) {
+    const c = clean(k)
+    // Prefer initials of each word ("Uni Friends" → UF), then 1–2 letter prefixes, then a number.
+    const initials = k.split(/\s+/).filter(Boolean).map((w) => [...w][0]).join('').slice(0, 2).toUpperCase()
+    const cands = [[...c][0]?.toUpperCase(), initials, [...c].slice(0, 2).join('')].filter(Boolean) as string[]
+    let pick = cands.find((x) => !taken.has(x))
+    for (let n = 2; !pick; n++) if (!taken.has([...c][0] + n)) pick = [...c][0] + n
+    taken.add(pick)
+    out[k] = pick
+  }
+  return out
+}
+
+/** Black or white text, whichever reads better on the given hex colour. */
+export function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex)
+  if (!m) return '#000'
+  const n = parseInt(m[1], 16)
+  const lin = (v: number) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  const L = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
+  return L > 0.179 ? '#000' : '#fff'
+}

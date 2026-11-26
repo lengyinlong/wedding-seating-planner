@@ -116,6 +116,8 @@ interface UiState {
   busy: string | null
   /** Order-of-service drawer open (available in every mode). */
   showProgramme: boolean
+  /** Full-screen "immersive" view: top bar hidden; panel visibility tracked here so it doesn't overwrite saved prefs. */
+  immersive: { left: boolean; right: boolean } | null
   set: (p: Partial<UiState>) => void
 }
 
@@ -136,6 +138,7 @@ export const useUi = create<UiState>()((set) => ({
   lastAutoSeat: null,
   busy: null,
   showProgramme: false,
+  immersive: null,
   set: (p) => set(p),
 }))
 

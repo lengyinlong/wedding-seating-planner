@@ -16,6 +16,8 @@ import { mutateLayout, toast, useActiveLayout, usePlan, useUi } from '../store/s
 import { Check, LengthInput, Modal, NumberInput, Select, TextInput } from './controls'
 import { ShapeIcon } from './DesignPanel'
 import { PerspectiveDialog, VenueExportDialog, VenueImportDialog, WizardDialog } from './Phase4Dialogs'
+import { DisplayDialog, ShortcutList } from './DisplayDialog'
+import { GuestGridDialog, TemplateButtons } from './GuestGrid'
 import { AddLayoutDialog, AutoSeatDialog, GenerateDialog, OffPlanDialog, RenameLayoutDialog } from './Phase2Dialogs'
 
 export function Dialogs() {
@@ -41,6 +43,10 @@ export function Dialogs() {
       return <NewPlanDialog onClose={close} />
     case 'help':
       return <HelpDialog onClose={close} />
+    case 'display':
+      return <DisplayDialog onClose={close} />
+    case 'guest-grid':
+      return <GuestGridDialog onClose={close} />
     case 'dwg':
       return <DwgDialog onClose={close} />
     case 'generate':
@@ -354,8 +360,27 @@ function GuestImportDialog({ onClose }: { onClose: () => void }) {
     >
       {!rows ? (
         <>
+          <div className="import-ways">
+            <button
+              className="way"
+              onClick={() => {
+                onClose()
+                useDialog.getState().open({ kind: 'guest-grid' })
+              }}
+            >
+              <b>⌨ Type them in</b>
+              <span>A simple table, right here. Best for a short list or a few late additions.</span>
+            </button>
+            <div className="way static">
+              <b>⬇ Use our template</b>
+              <span>Fill it in with Excel, Numbers or Google Sheets, then upload it below.</span>
+              <div className="btn-row">
+                <TemplateButtons />
+              </div>
+            </div>
+          </div>
           <p>
-            Copy rows from Excel or Google Sheets and paste them below (include the header row if you have one), or upload a CSV / Excel file. RSVP sites (Zola, The Knot, Google Forms…) can all export CSV.
+            <b>Already have a list?</b> Copy the rows from Excel or Google Sheets and paste them below (include the header row if you have one), or upload a CSV / Excel file. RSVP sites (Zola, The Knot, Google Forms…) can all export CSV.
           </p>
           {merging && <p className="muted">Already have guests? Import your updated list — we'll match people up, keep everyone's seats, and show you what changed before anything is saved.</p>}
           <textarea className="paste" rows={8} placeholder={'Name\tSide\tGroup\tDietary\nAunty May\tBride\tFamily\tVegetarian'} value={paste} onChange={(e) => setPaste(e.target.value)} />
@@ -750,7 +775,7 @@ function NewPlanDialog({ onClose }: { onClose: () => void }) {
 
 function HelpDialog({ onClose }: { onClose: () => void }) {
   return (
-    <Modal title="Help & shortcuts" onClose={onClose}>
+    <Modal title="Help & shortcuts" onClose={onClose} wide>
       <h3>Getting started</h3>
       <ol>
         <li>
@@ -764,25 +789,11 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
           <b>Save</b> your plan file often — it's your backup and lets you open the plan on another device.
         </li>
       </ol>
-      <h3>Shortcuts</h3>
-      <dl className="shortcuts">
-        <dt>Ctrl/⌘ + Z</dt>
-        <dd>Undo</dd>
-        <dt>Ctrl/⌘ + Shift + Z, Ctrl + Y</dt>
-        <dd>Redo</dd>
-        <dt>Ctrl/⌘ + S</dt>
-        <dd>Save plan file</dd>
-        <dt>Ctrl/⌘ + D</dt>
-        <dd>Duplicate selection</dd>
-        <dt>Delete / Backspace</dt>
-        <dd>Delete selection</dd>
-        <dt>R / Shift + R</dt>
-        <dd>Rotate selection 15°</dd>
-        <dt>Arrow keys</dt>
-        <dd>Nudge 10 cm (Shift: 1 m)</dd>
-        <dt>Esc</dt>
-        <dd>Cancel tool / clear selection</dd>
-      </dl>
+      <h3>Keyboard shortcuts</h3>
+      <ShortcutList />
+      <p className="muted">
+        Right-click (or long-press on a tablet) the plan for quick actions. Text size, dark mode, fonts and colourblind mode are under <b>Aa</b> in the top bar.
+      </p>
       <h3>Privacy</h3>
       <p className="muted">Everything stays on this device. There are no accounts and nothing is uploaded. Your plan is saved in this browser and in the plan files you save.</p>
     </Modal>

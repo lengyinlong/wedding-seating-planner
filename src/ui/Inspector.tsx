@@ -4,6 +4,7 @@ import { renumberReadingOrder, tableLabel } from '../model/labels'
 import type { Fixture, RectSeating, Table } from '../model/types'
 import { diameterFromCircumference, formatLength } from '../model/units'
 import { newId } from '../model/factory'
+import { current } from 'immer'
 import { mutateLayout, useActiveLayout, usePlan, useUi } from '../store/store'
 import { spacingIssues, type SpacingIssue } from '../model/spacing'
 import { Check, LengthInput, NumberInput, Section, Select, TextInput } from './controls'
@@ -46,12 +47,12 @@ export function duplicateSelection() {
       const used = new Set(l.tables.map((x) => x.number))
       let n = 1
       while (used.has(n) || skipNumbers.includes(n)) n++
-      const c = { ...structuredClone(t), id: newId(), x: t.x + off, y: t.y + off, number: t.number != null ? n : undefined }
+      const c = { ...current(t), id: newId(), x: t.x + off, y: t.y + off, number: t.number != null ? n : undefined }
       l.tables.push(c)
       ids.push(c.id)
     }
     for (const f of l.fixtures.filter((f) => sel.includes(f.id))) {
-      const c = { ...structuredClone(f), id: newId(), x: f.x + off, y: f.y + off }
+      const c = { ...current(f), id: newId(), x: f.x + off, y: f.y + off }
       l.fixtures.push(c)
       ids.push(c.id)
     }
@@ -245,7 +246,8 @@ function LayoutSummary() {
       </Section>
       <Section title="Tips">
         <ul className="tips">
-          <li>Scroll or pinch to zoom; drag empty space to pan.</li>
+          <li>Scroll to move around (Shift + scroll moves sideways); Ctrl + scroll or pinch to zoom. Drag empty space to pan.</li>
+          <li>Right-click a table or the floor for quick actions like copy, paste, align and rotate.</li>
           <li>Shift-click to select several; drag to move them together.</li>
           <li>Chair spacing: {formatLength(settings.chairWidth, units)} chair + {formatLength(settings.chairGap, units)} gap.</li>
         </ul>

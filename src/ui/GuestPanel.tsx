@@ -8,8 +8,10 @@ import { AutoSeatBar, RulesEditor, RulesList } from './SeatingExtras'
 import type { Guest, Rsvp, Side } from '../model/types'
 import { EMPTY_FILTERS, mutateLayout, useActiveLayout, usePlan, useUi, type ColourBy, type Filters } from '../store/store'
 import { useDialog } from '../canvas/tools'
-import { colourMap, colourKey, FLAG_LABELS, guestColour, guestFlags, matchesFilters, matchesSearch, RSVP_LABELS, SIDE_LABELS, filtersActive } from './guestView'
+import { colourLetters, colourMap, colourKey, FLAG_LABELS, guestColour, guestFlags, matchesFilters, matchesSearch, RSVP_LABELS, SIDE_LABELS, filtersActive } from './guestView'
 import { Check, Section, Select, TextInput } from './controls'
+import { usePrefs } from '../store/prefs'
+import { inkOn } from './guestView'
 
 export function GuestPanel() {
   const guests = usePlan((s) => s.data.guests)
@@ -21,6 +23,8 @@ export function GuestPanel() {
   const [quick, setQuick] = useState('')
   const [show, setShow] = useState<'unseated' | 'all' | 'seated'>('unseated')
   const cmap = useMemo(() => colourMap(guests, colourBy), [guests, colourBy])
+  const cb = usePrefs((s) => s.colourblind)
+  const letters = useMemo(() => (cb ? colourLetters(cmap, colourBy) : null), [cb, cmap, colourBy])
 
   const tableOf = (g: Guest) => {
     const a = layout.assignments[g.id]
@@ -53,6 +57,14 @@ export function GuestPanel() {
             Add
           </button>
           <button onClick={() => open({ kind: 'guests-import' })}>Paste / import list</button>
+        </div>
+        <div className="btn-row">
+          <button onClick={() => open({ kind: 'guest-grid' })} title="Type guests into a simple table">
+            ⌨ Type in a table
+          </button>
+          <button onClick={() => open({ kind: 'guests-import' })} title="Download an Excel / CSV template to fill in">
+            ⬇ Get a template
+          </button>
         </div>
       </Section>
 
@@ -89,7 +101,7 @@ export function GuestPanel() {
               onClick={() => setUi({ selection: sel ? [] : [g.id] })}
               title="Drag onto a table or chair — or tap here, then tap a table"
             >
-              <span className="g-dot" style={{ background: guestColour(g, colourBy, cmap) }} aria-hidden />
+              <Dot colour={guestColour(g, colourBy, cmap)} letter={letters?.[colourKey(g, colourBy)]} />
               <span className="g-name">
                 {g.name}
                 {g.plusOneOf && <small> (+1)</small>}
@@ -126,7 +138,7 @@ export function GuestPanel() {
               .filter(([k]) => guests.some((g) => colourKey(g, colourBy) === k))
               .map(([k, c]) => (
                 <li key={k}>
-                  <span className="g-dot" style={{ background: c }} />
+                  <Dot colour={c} letter={letters?.[k]} />
                   {colourBy === 'side' ? SIDE_LABELS[k] : colourBy === 'rsvp' ? RSVP_LABELS[k] : k}
                 </li>
               ))}
@@ -134,6 +146,16 @@ export function GuestPanel() {
         )}
       </Section>
     </div>
+  )
+}
+
+function Dot({ colour, letter }: { colour: string; letter?: string }) {
+  return letter ? (
+    <span className="g-dot lettered" style={{ background: colour, color: inkOn(colour), textShadow: 'none' }} aria-hidden>
+      {letter}
+    </span>
+  ) : (
+    <span className="g-dot" style={{ background: colour }} aria-hidden />
   )
 }
 

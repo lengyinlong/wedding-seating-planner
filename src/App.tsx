@@ -14,12 +14,19 @@ import { FIXTURE_BY_KIND } from './model/catalog'
 import { ProgrammeMode } from './ui/ProgrammeMode'
 import { DayOfMode } from './ui/DayOfMode'
 import { ProgrammeDrawer } from './ui/ProgrammeDrawer'
+import { copySelection, cutSelection, fitActive, paste, reorder, rotateSelection, selectAll } from './canvas/actions'
+import { zoomBy } from './canvas/view'
+import { IS_MAC } from './ui/shortcuts'
+import { Workspace } from './ui/Workspace'
+import { exitFullscreen, toggleFullscreen, togglePanel } from './ui/panels'
+import type { Mode } from './store/store'
 
 export default function App() {
   const [ready, setReady] = useState(false)
   const mode = useUi((s) => s.mode)
   const toast = useUi((s) => s.toast)
   const busy = useUi((s) => s.busy)
+  const immersive = useUi((s) => !!s.immersive)
 
   useEffect(() => {
     startPersistence().then((restored) => {
@@ -34,29 +41,34 @@ export default function App() {
 
   const canvasMode = mode === 'design' || mode === 'seating'
   return (
-    <div className={`app mode-${mode}`} onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onFileDrop}>
+    <div className={`app mode-${mode} ${immersive ? 'immersive' : ''}`} onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()} onDrop={onFileDrop}>
       <TopBar />
       <BackupBanner />
       {canvasMode ? (
-        <div className="workspace">
-          <aside className="left" aria-label={mode === 'design' ? 'Design tools' : 'Guests'}>
-            {mode === 'design' ? <DesignPanel /> : <GuestPanel />}
-          </aside>
-          <main className="center">
-            <LayoutTabs />
-            <ToolHint />
-            <PlanCanvas />
-          </main>
-          <aside className="right" aria-label="Details">
-            {mode === 'design' ? <Inspector /> : <SeatingInspector />}
-          </aside>
-        </div>
+        <Workspace
+          leftLabel={mode === 'design' ? 'Design tools' : 'Guests'}
+          rightLabel="Details"
+          left={mode === 'design' ? <DesignPanel /> : <GuestPanel />}
+          center={
+            <>
+              <LayoutTabs />
+              <ToolHint />
+              <PlanCanvas />
+            </>
+          }
+          right={mode === 'design' ? <Inspector /> : <SeatingInspector />}
+        />
       ) : mode === 'programme' ? (
         <ProgrammeMode />
       ) : (
         <DayOfMode />
       )}
       <ProgrammeDrawer />
+      {immersive && (
+        <button className="exit-fullscreen" onClick={exitFullscreen}>
+          Exit full screen (Esc)
+        </button>
+      )}
       {busy && (
         <div className="busy" role="status" aria-live="polite">
           <div>{busy}</div>
@@ -136,6 +148,14 @@ function BackupBanner() {
   )
 }
 
+/** Ctrl/⌘+F: jump to the guest search box (switching to Seating if needed). */
+function focusGuestSearch() {
+  const el = document.querySelector<HTMLInputElement>('input.search, input.big-search')
+  if (el) return el.focus()
+  useUi.getState().set({ mode: 'seating', selection: [], tool: null })
+  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLInputElement>('input.search')?.focus()))
+}
+
 function useKeyboard() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -147,30 +167,93 @@ function useKeyboard() {
         saveToFile()
         return
       }
+      if (mod && e.key === ',') {
+        e.preventDefault()
+        useDialog.getState().open({ kind: 'display' })
+        return
+      }
       if (typing) return
       if (useDialog.getState().dialog) return
       const ui = useUi.getState()
+      const canvas = ui.mode === 'design' || ui.mode === 'seating'
+      const design = ui.mode === 'design'
+      const k = e.key.toLowerCase()
+      // Mode switching: Alt+1..4 (use e.code: Option+digit types symbols on Mac).
+      const modeKey = /^Digit([1-4])$/.exec(e.code)
+      if (e.altKey && !mod && modeKey) {
+        e.preventDefault()
+        ui.set({ mode: (['design', 'seating', 'programme', 'dayof'] as Mode[])[Number(modeKey[1]) - 1], selection: [], tool: null })
+        return
+      }
+      if (mod && !e.altKey) {
+        const handled = (() => {
+          if (k === 'o') openFile()
+          else if (k === 'p') useDialog.getState().open({ kind: 'export' })
+          else if (k === 'f') focusGuestSearch()
+          else if (canvas && (e.key === '=' || e.key === '+')) zoomBy(1.25)
+          else if (canvas && e.key === '-') zoomBy(1 / 1.25)
+          else if (canvas && e.key === '0') fitActive()
+          else if (canvas && e.key === "'") ui.set({ showGrid: !ui.showGrid })
+          else if (e.key === '.') togglePanel('both')
+          else if (design && e.shiftKey && e.code === 'BracketRight') reorder('front')
+          else if (design && e.shiftKey && e.code === 'BracketLeft') reorder('back')
+          else if (e.code === 'BracketLeft') togglePanel('left')
+          else if (e.code === 'BracketRight') togglePanel('right')
+          else if (design && k === 'x' && ui.selection.length) cutSelection()
+          else return false
+          return true
+        })()
+        if (handled) {
+          e.preventDefault()
+          return
+        }
+      }
+      if (!mod && !e.altKey) {
+        if (e.key === '?') {
+          e.preventDefault()
+          useDialog.getState().open({ kind: 'help' })
+          return
+        }
+        if (k === 'f' && !e.shiftKey) {
+          e.preventDefault()
+          toggleFullscreen()
+          return
+        }
+        if (canvas && e.shiftKey && e.code === 'Digit1') {
+          e.preventDefault()
+          fitActive()
+          return
+        }
+      }
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         if (e.shiftKey) redo()
         else undo()
-      } else if (mod && e.key.toLowerCase() === 'y') {
+      } else if (mod && !IS_MAC && e.key.toLowerCase() === 'y') {
         e.preventDefault()
         redo()
+      } else if (mod && e.key.toLowerCase() === 'c' && ui.mode === 'design' && ui.selection.length) {
+        if (window.getSelection()?.toString()) return // let normal text copy work
+        e.preventDefault()
+        copySelection()
+      } else if (mod && e.key.toLowerCase() === 'v' && ui.mode === 'design') {
+        e.preventDefault()
+        paste()
+      } else if (mod && e.key.toLowerCase() === 'a' && ui.mode === 'design') {
+        e.preventDefault()
+        selectAll()
       } else if (mod && e.key.toLowerCase() === 'd') {
         e.preventDefault()
         if (ui.mode === 'design') duplicateSelection()
       } else if (e.key === 'Escape') {
-        ui.set(ui.tool ? { tool: null } : { selection: [] })
+        if (ui.tool) ui.set({ tool: null })
+        else if (ui.selection.length) ui.set({ selection: [] })
+        else if (ui.immersive) exitFullscreen()
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && ui.mode === 'design') {
         e.preventDefault()
         deleteSelection()
       } else if (ui.mode === 'design' && ui.selection.length && (e.key === 'r' || e.key === 'R')) {
-        const delta = e.shiftKey ? -15 : 15
-        mutateLayout((l) => {
-          for (const t of l.tables) if (ui.selection.includes(t.id)) t.rotation = (((t.rotation + delta) % 360) + 360) % 360
-          for (const f of l.fixtures) if (ui.selection.includes(f.id)) f.rotation = (((f.rotation + delta) % 360) + 360) % 360
-        })
+        rotateSelection(e.shiftKey ? -15 : 15)
       } else if (ui.mode === 'design' && ui.selection.length && e.key.startsWith('Arrow')) {
         e.preventDefault()
         const step = e.shiftKey ? 1000 : 100

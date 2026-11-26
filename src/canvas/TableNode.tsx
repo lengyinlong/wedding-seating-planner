@@ -5,11 +5,14 @@ import { chairPositions, seatFit, tableRadius } from '../model/geometry'
 import { shortTableLabel } from '../model/labels'
 import type { Guest, Settings, Table } from '../model/types'
 import type { TableSeating } from '../model/seating'
+import { inkOn } from '../ui/guestView'
 
 export interface ChairGuest {
   guest: Guest
   colour: string
   dim: boolean
+  /** Colourblind mode: short letter drawn on the chair. */
+  letter?: string
 }
 
 interface Props {
@@ -35,10 +38,19 @@ interface Props {
   onGuestDragEnd?: (guestId: string, e: Konva.KonvaEventObject<DragEvent>) => void
   onGuestClick?: (guestId: string) => void
   snap: number
+  /** Colourblind-safe status colours. */
+  cb?: boolean
 }
 
 const TABLE_FILL = '#fbf7f0'
 const TABLE_STROKE = '#8a7a63'
+
+/** Status colours; colourblind mode swaps red/amber/green for vermillion/yellow/blue. */
+export function statusColours(cb?: boolean) {
+  return cb
+    ? { error: '#D55E00', errorFill: 'rgba(213,94,0,0.16)', warn: '#B8860B', warnFill: 'rgba(240,228,66,0.25)', ok: '#0072B2' }
+    : { error: '#c62828', errorFill: 'rgba(198,40,40,0.14)', warn: '#e69f00', warnFill: 'rgba(230,159,0,0.16)', ok: '#2e7d32' }
+}
 
 function TableTop({ t, stroke, fill }: { t: Table; stroke: string; fill: string }) {
   const sw = 20
@@ -79,7 +91,10 @@ export const TableNode = memo(function TableNode(p: Props) {
   const fit = seatFit(t, t.seats, settings)
   const count = p.seating?.count ?? 0
   const over = p.seating ? count > t.seats : false
-  const stroke = p.selected ? '#1a73e8' : fit === 'overfull' ? '#c62828' : fit === 'cramped' ? '#e69f00' : TABLE_STROKE
+  const sc = statusColours(p.cb)
+  const stroke = p.selected ? '#1a73e8' : fit === 'overfull' ? sc.error : fit === 'cramped' ? sc.warn : TABLE_STROKE
+  // Colourblind mode: errors are solid outlines, warnings dashed, so they differ by more than colour.
+  const issueDash = p.cb && p.issue === 'error' ? undefined : [100, 70]
   const lc = labelCentre(t)
   const label = shortTableLabel(t)
   const isRow = t.shape === 'row'
@@ -107,9 +122,9 @@ export const TableNode = memo(function TableNode(p: Props) {
     >
       {p.issue &&
         (isRow ? (
-          <Rect x={-t.width / 2 - 200} y={-450} width={t.width + 400} height={900} cornerRadius={200} fill={p.issue === 'error' ? 'rgba(198,40,40,0.16)' : 'rgba(230,159,0,0.18)'} stroke={p.issue === 'error' ? '#c62828' : '#e69f00'} strokeWidth={30} dash={[100, 70]} listening={false} />
+          <Rect x={-t.width / 2 - 200} y={-450} width={t.width + 400} height={900} cornerRadius={200} fill={p.issue === 'error' ? sc.errorFill : sc.warnFill} stroke={p.issue === 'error' ? sc.error : sc.warn} strokeWidth={30} dash={issueDash} listening={false} />
         ) : (
-          <Circle radius={haloR} fill={p.issue === 'error' ? 'rgba(198,40,40,0.12)' : 'rgba(230,159,0,0.14)'} stroke={p.issue === 'error' ? '#c62828' : '#e69f00'} strokeWidth={30} dash={[100, 70]} listening={false} />
+          <Circle radius={haloR} fill={p.issue === 'error' ? sc.errorFill : sc.warnFill} stroke={p.issue === 'error' ? sc.error : sc.warn} strokeWidth={30} dash={issueDash} listening={false} />
         ))}
       {chairs.map((c, i) => {
         const gid = p.seating?.chairs[i]
@@ -134,6 +149,32 @@ export const TableNode = memo(function TableNode(p: Props) {
           />
         )
       })}
+      {chairs.map((c, i) => {
+        const gid = p.seating?.chairs[i]
+        const cg = gid ? p.guestById?.get(gid) : undefined
+        if (!cg?.letter) return null
+        const fs = settings.chairWidth * (cg.letter.length > 1 ? 0.34 : 0.45)
+        return (
+          <Text
+            key={'l' + i}
+            x={c.x}
+            y={c.y}
+            rotation={-t.rotation}
+            text={cg.letter}
+            fontSize={fs}
+            fontStyle="bold"
+            fill={inkOn(cg.colour)}
+            opacity={cg.dim ? 0.3 : 1}
+            width={settings.chairWidth}
+            height={fs}
+            offsetX={settings.chairWidth / 2}
+            offsetY={fs / 2}
+            align="center"
+            verticalAlign="middle"
+            listening={false}
+          />
+        )
+      })}
       <TableTop t={t} stroke={stroke} fill={p.dropTarget && p.dropTarget.seat == null ? '#fff3c4' : t.vip ? '#fdeef3' : TABLE_FILL} />
       <Group x={lc.x} y={lc.y} rotation={-t.rotation}>
         <Text text={label} fontSize={fontSize} fontStyle="bold" fill="#3d3326" align="center" verticalAlign="middle" width={2000} height={fontSize * 1.2} offsetX={1000} offsetY={p.seating ? fontSize * 0.85 : fontSize * 0.6} listening={false} />
@@ -144,7 +185,7 @@ export const TableNode = memo(function TableNode(p: Props) {
           <Text
             text={`${count}/${t.seats}`}
             fontSize={fontSize * 0.7}
-            fill={over ? '#c62828' : count === t.seats ? '#2e7d32' : '#6b5d48'}
+            fill={over ? sc.error : count === t.seats ? sc.ok : '#6b5d48'}
             fontStyle={over ? 'bold' : 'normal'}
             align="center"
             width={2000}
