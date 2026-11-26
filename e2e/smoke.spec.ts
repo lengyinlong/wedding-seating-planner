@@ -8,6 +8,7 @@ test('design → seat → save round trip', async ({ page }) => {
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
 
   await page.goto('/')
+  await page.getByRole('dialog', { name: 'Welcome to Seat Planner' }).getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('tab', { name: 'Design' })).toBeVisible()
 
   // Place three 1.8 m round tables.

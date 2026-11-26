@@ -5,6 +5,8 @@ import { DEFAULT_SETTINGS } from '../model/factory'
 
 export const BUNDLE_EXT = '.seatplan'
 export const BUNDLE_MIME = 'application/x-seatplan+zip'
+export const VENUE_EXT = '.seatvenue'
+export type BundleKind = 'plan' | 'venue'
 const FORMAT = 'wedding-seating-planner'
 
 interface Manifest {
@@ -12,11 +14,13 @@ interface Manifest {
   schemaVersion: number
   appVersion: string
   savedAt: string
+  /** 'venue' = a reusable venue template (room, floor plan, fixtures, tables; no guests). */
+  kind?: BundleKind
   assets: { id: string; name: string; type: string; path: string }[]
 }
 
 /** Pack the wedding + assets into one zip file (the ".seatplan" bundle). */
-export async function writeBundle(data: WeddingData, assets: AssetMap): Promise<Blob> {
+export async function writeBundle(data: WeddingData, assets: AssetMap, kind: BundleKind = 'plan'): Promise<Blob> {
   const zip = new JSZip()
   const used = usedAssetIds(data)
   const manifest: Manifest = {
@@ -24,6 +28,7 @@ export async function writeBundle(data: WeddingData, assets: AssetMap): Promise<
     schemaVersion: SCHEMA_VERSION,
     appVersion: import.meta.env?.VITE_APP_VERSION ?? 'dev',
     savedAt: new Date().toISOString(),
+    kind,
     assets: [],
   }
   for (const [id, a] of Object.entries(assets)) {
@@ -37,7 +42,7 @@ export async function writeBundle(data: WeddingData, assets: AssetMap): Promise<
   return zip.generateAsync({ type: 'blob', mimeType: BUNDLE_MIME, compression: 'DEFLATE' })
 }
 
-export async function readBundle(file: Blob): Promise<{ data: WeddingData; assets: AssetMap }> {
+export async function readBundle(file: Blob): Promise<{ data: WeddingData; assets: AssetMap; kind: BundleKind }> {
   let zip: JSZip
   try {
     zip = await JSZip.loadAsync(file)
@@ -59,7 +64,7 @@ export async function readBundle(file: Blob): Promise<{ data: WeddingData; asset
     const buf = await f.async('arraybuffer')
     assets[a.id] = { name: a.name, type: a.type, blob: new Blob([buf], { type: a.type }) }
   }
-  return { data, assets }
+  return { data, assets, kind: manifest.kind ?? 'plan' }
 }
 
 /** Bring older plan JSON up to the current schema. Add a case per schema bump. */
@@ -106,4 +111,22 @@ function safeName(n: string) {
 
 export function bundleFileName(name: string) {
   return `${name.trim().replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '-') || 'wedding'}${BUNDLE_EXT}`
+}
+
+/** A venue template: one layout (room, floor plan, fixtures, tables) with no guests or seats. */
+export function venueTemplate(data: WeddingData, layoutId: string, venueName: string): WeddingData {
+  const l = data.layouts.find((x) => x.id === layoutId) ?? data.layouts[0]
+  const usedTypes = new Set(l.tables.map((t) => t.typeId))
+  return {
+    ...data,
+    name: venueName,
+    guests: [],
+    rules: [],
+    programmes: [],
+    snapshots: [],
+    crewSheets: undefined,
+    lastBackupAt: undefined,
+    tableTypes: data.tableTypes.filter((t) => usedTypes.has(t.id) || t.quantity != null),
+    layouts: [{ ...structuredClone(l), assignments: {} }],
+  }
 }

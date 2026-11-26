@@ -1396,3 +1396,63 @@ ul.finder li {
   font-size: 1.1rem;
   color: var(--muted);
 }
+
+/* ---------- Phase 4 ---------- */
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.choice-list > button {
+  flex-direction: column;
+  align-items: flex-start;
+  white-space: normal;
+  text-align: left;
+  padding: 10px 14px;
+  gap: 2px;
+  height: auto;
+}
+.choice-list > button small {
+  opacity: 0.8;
+}
+.choice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+}
+.choice .field {
+  flex: 1;
+}
+.choice-radio {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  cursor: pointer;
+  background: #fff;
+}
+.choice-radio.on {
+  border-color: var(--accent);
+  background: #fdf6f9;
+}
+.choice-radio input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+.choice-radio > span {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+.choice-radio small {
+  color: var(--muted);
+}

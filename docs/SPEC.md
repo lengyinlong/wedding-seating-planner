@@ -63,6 +63,12 @@ Empty repo (`LICENSE` Apache-2.0, `README.md`). Goal: a free, public, **zero-fri
 
 Proposed libs: react-konva, zustand (+ immer/zundo for undo), JSZip, idb, pdfjs-dist (read), jsPDF/pdf-lib (write), SheetJS (xlsx), dxf-parser, Fuse.js (fuzzy), vite-plugin-pwa, Vitest + Playwright.
 
+## Build status (2026-11-26)
+All four phases implemented. Deviations from the original proposal:
+- Default chair gap is 10 cm (not 15 cm) so a 1.8 m round suggests 10 seats, matching venues.
+- PDF output uses the browser's print-to-PDF (renders any language); such PDFs cannot carry editable data — only PNG exports can (opt-in).
+- SheetJS is installed from the official SheetJS CDN tarball (the npm copy is outdated and vulnerable).
+
 ## Open / proposed defaults
 - App name and bundle extension (`.seatplan` proposed).
 - Host: Cloudflare Pages (proposed).

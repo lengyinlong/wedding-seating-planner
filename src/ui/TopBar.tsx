@@ -46,7 +46,7 @@ export function TopBar() {
           ↷
         </button>
         <span className="sep" />
-        <button onClick={() => open({ kind: 'new-plan' })}>New</button>
+        <button onClick={() => open({ kind: 'wizard' })}>New</button>
         <button onClick={() => openFile()}>Open…</button>
         <button className={dirty ? 'primary' : ''} onClick={() => saveToFile()} title={canSaveInPlace ? (handle ? `Save to ${handle}` : 'Save to a file on your computer') : 'Download your plan file'}>
           {canSaveInPlace ? 'Save' : 'Download'}

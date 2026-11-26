@@ -15,6 +15,7 @@ import { startNewPlan, saveToFile } from '../io/persist'
 import { mutateLayout, toast, useActiveLayout, usePlan, useUi } from '../store/store'
 import { Check, LengthInput, Modal, NumberInput, Select, TextInput } from './controls'
 import { ShapeIcon } from './DesignPanel'
+import { PerspectiveDialog, VenueExportDialog, VenueImportDialog, WizardDialog } from './Phase4Dialogs'
 import { AddLayoutDialog, AutoSeatDialog, GenerateDialog, OffPlanDialog, RenameLayoutDialog } from './Phase2Dialogs'
 
 export function Dialogs() {
@@ -52,6 +53,14 @@ export function Dialogs() {
       return <OffPlanDialog onClose={close} />
     case 'autoseat':
       return <AutoSeatDialog onClose={close} />
+    case 'perspective':
+      return <PerspectiveDialog points={d.points} onClose={close} />
+    case 'venue-export':
+      return <VenueExportDialog onClose={close} />
+    case 'venue-import':
+      return <VenueImportDialog onClose={close} />
+    case 'wizard':
+      return <WizardDialog onClose={close} />
   }
 }
 
@@ -510,6 +519,8 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
   const layout = useActiveLayout()
   const [o, setO] = useState<PrintOptions>({ plan: true, tableLists: true, alphabetical: true, caterer: true, paper: 'A3', orientation: 'landscape', scale: 0 })
   const [busy, setBusy] = useState(false)
+  const [embed, setEmbed] = useState(false)
+  const openDialog = useDialog((s) => s.open)
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
   const run = async (fn: () => Promise<void> | void) => {
     setBusy(true)
@@ -535,6 +546,9 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
           <button className="primary" disabled={busy} onClick={() => run(() => saveToFile(true))}>
             Save plan file…
           </button>
+          <button className="link" onClick={() => openDialog({ kind: 'venue-export' })}>
+            Save “{layout.name}” as a venue template (no guests)…
+          </button>
         </section>
         <section>
           <h3>Spreadsheet</h3>
@@ -545,19 +559,23 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
         </section>
         <section>
           <h3>Picture — {layout.name}</h3>
-          <p className="muted">High-resolution PNG for WhatsApp, the venue or signage. Picture only; it can't be re-opened for editing.</p>
+          <p className="muted">High-resolution PNG for WhatsApp, the venue or signage.</p>
+          <Check label="Include editable plan data" checked={embed} onChange={setEmbed} />
+          <p className={embed ? 'warn small-note' : 'muted small-note'}>
+            {embed ? 'This picture will secretly contain your whole plan — every guest’s details too. Only tick this for your own backup, not for files you send to vendors.' : 'Lets you re-open the picture later with “Open…”. Off by default to protect guest privacy.'}
+          </p>
           <div className="btn-row">
-            <button disabled={busy} onClick={() => run(() => exportPng(data, layout, 'seating'))}>
+            <button disabled={busy} onClick={() => run(() => exportPng(data, layout, 'seating', embed))}>
               With names
             </button>
-            <button disabled={busy} onClick={() => run(() => exportPng(data, layout, 'design'))}>
+            <button disabled={busy} onClick={() => run(() => exportPng(data, layout, 'design', embed))}>
               Layout only
             </button>
           </div>
         </section>
         <section className="span2">
           <h3>Print / PDF — {layout.name}</h3>
-          <p className="muted">Opens your browser's print window. Choose “Save as PDF” there to get a PDF.</p>
+          <p className="muted">Opens your browser's print window. Choose “Save as PDF” there to get a PDF. (PDFs made this way can't be re-opened for editing — keep your plan file for that.)</p>
           <div className="grid2">
             <div>
               <Check label="Floor plan with names" checked={o.plan} onChange={(b) => setO({ ...o, plan: b })} />

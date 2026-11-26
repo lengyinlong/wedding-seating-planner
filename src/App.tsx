@@ -22,7 +22,10 @@ export default function App() {
   const busy = useUi((s) => s.busy)
 
   useEffect(() => {
-    startPersistence().then(() => setReady(true))
+    startPersistence().then((restored) => {
+      setReady(true)
+      if (!restored) useDialog.getState().open({ kind: 'wizard' })
+    })
   }, [])
 
   useKeyboard()
@@ -97,6 +100,9 @@ function ToolHint() {
       break
     case 'calibrate':
       text = tool.points.length === 0 ? 'Set scale: click the FIRST point of a distance you know (e.g. one end of a wall).' : 'Now click the SECOND point.'
+      break
+    case 'perspective':
+      text = ['Click the TOP-LEFT corner of the room on the photo.', 'Now the TOP-RIGHT corner.', 'Now the BOTTOM-RIGHT corner.', 'Last: the BOTTOM-LEFT corner.'][tool.points.length]
       break
     case 'room':
       text = tool.points.length < 3 ? 'Click each corner of the room.' : 'Keep clicking corners — click the first corner to finish.'

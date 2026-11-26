@@ -14,7 +14,7 @@ import { seatingForLayout } from '../model/seating'
 import { formatLength, MM_PER_FOOT } from '../model/units'
 import { mutateLayout, toast, useActiveLayout, useAssets, usePlan, useUi } from '../store/store'
 import { colourMap, filtersActive, guestColour, matchesFilters, matchesSearch } from '../ui/guestView'
-import { finishCalibration, finishRoom } from './tools'
+import { finishCalibration, finishRoom, useDialog } from './tools'
 
 function useHtmlImage(url: string | undefined) {
   const [img, setImg] = useState<HTMLImageElement | null>(null)
@@ -161,6 +161,14 @@ export function PlanCanvas() {
         else setUi({ tool: { ...tool, points: pts } })
         break
       }
+      case 'perspective': {
+        const pts = [...tool.points, p]
+        if (pts.length === 4) {
+          setUi({ tool: null })
+          useDialog.getState().open({ kind: 'perspective', points: pts })
+        } else setUi({ tool: { ...tool, points: pts } })
+        break
+      }
       case 'room': {
         const pts = tool.points
         if (pts.length >= 3 && Math.hypot(pts[0].x - sx, pts[0].y - sy) < 12 / useView.getState().scale) {
@@ -285,7 +293,7 @@ export function PlanCanvas() {
       onDragLeave={() => setDropHit(null)}
       onDrop={onDrop}
       onMouseMove={() => {
-        if (tool && (tool.kind === 'calibrate' || tool.kind === 'room')) setCursor(worldPointer())
+        if (tool && (tool.kind === 'calibrate' || tool.kind === 'room' || tool.kind === 'perspective')) setCursor(worldPointer())
       }}
     >
       <Stage
@@ -415,6 +423,14 @@ export function PlanCanvas() {
                 <Circle key={i} x={p.x} y={p.y} radius={6 * px} fill="#d81b60" stroke="#fff" strokeWidth={2 * px} />
               ))}
               {tool.points.length === 1 && cursor && <Line points={[tool.points[0].x, tool.points[0].y, cursor.x, cursor.y]} stroke="#d81b60" strokeWidth={3 * px} dash={[8 * px, 6 * px]} />}
+            </>
+          )}
+          {tool?.kind === 'perspective' && (
+            <>
+              <Line points={[...tool.points.flatMap((p) => [p.x, p.y]), ...(cursor ? [cursor.x, cursor.y] : [])]} closed={tool.points.length === 3} stroke="#d81b60" strokeWidth={3 * px} dash={[8 * px, 6 * px]} />
+              {tool.points.map((p, i) => (
+                <Circle key={i} x={p.x} y={p.y} radius={7 * px} fill="#d81b60" stroke="#fff" strokeWidth={2 * px} />
+              ))}
             </>
           )}
           {tool?.kind === 'room' && (

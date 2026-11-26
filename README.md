@@ -41,7 +41,16 @@ See [docs/SPEC.md](docs/SPEC.md) for the full product spec and build phases.
   - **Send to crew** creates one self-contained HTML file per person, plus a reception-desk sheet (guest search with tables and seats, dietary needs optional) and a full run sheet. The files open offline on any phone; each person's parts are starred and summarised at the top, and now/next updates live on the day. They can include the floor plans with names.
   - Files download as a zip, or go straight to WhatsApp/email through the phone's share sheet where supported. You're warned when plans have changed since you last sent sheets.
 
-Coming next (phase 4): DXF import, photo perspective correction, optional editable data inside PNG/PDF exports, venue templates, offline install (PWA), a sample wedding and a first-run wizard.
+## Build phase 4 (advanced import & polish)
+
+- **CAD (.dxf) floor plans** load to scale automatically using the drawing's own units, covering lines, polylines with arcs, circles, ellipses, splines, text and blocks. If a DXF doesn't declare its units, you're asked to set the scale. DWG files show a guide to converting them.
+- **Straighten a photo taken at an angle:** click the room's four corners and enter its real width and length. The photo is warped to a top-down view, exactly to scale, and the room outline is set to match.
+- **Editable data inside a picture (opt-in):** a PNG export can carry the whole plan, so "Open…" can turn the picture back into a plan. It's off by default with a privacy warning, because the file would contain every guest's details. PDFs are made by the browser's print window and can't carry editable data; keep the plan file for that.
+- **Venue templates (`.seatvenue`):** save a layout's room, floor plan, fixtures and tables with no guests. Opening one lets you add it as a layout to your plan or start a new plan from it.
+- **Installable and offline:** the app installs as a PWA and keeps working with no network after the first visit. The installed app (Chromium browsers) opens `.seatplan` and `.seatvenue` files when you double-click them.
+- **First-run wizard:** start a plan in three steps (names, date and units; floor plan, room size or "not sure"; reception style and guest count, plus an optional ceremony and order of service), explore a **sample wedding**, or open a file.
+
+All four build phases in [docs/SPEC.md](docs/SPEC.md) are now implemented.
 
 ## Develop
 

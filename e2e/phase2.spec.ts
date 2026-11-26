@@ -14,6 +14,7 @@ test('generate layouts, auto-seat, and smart re-import', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
+  await page.getByRole('dialog', { name: 'Welcome to Seat Planner' }).getByRole('button', { name: 'Close' }).click()
 
   // Chinese banquet for 300 in the default 20×15 m room → warns it doesn't all fit; use 100 instead.
   await page.getByRole('button', { name: 'Generate a layout…' }).click()

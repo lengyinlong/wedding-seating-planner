@@ -9,6 +9,7 @@ test('programme, drawer, and offline day-of sheets', async ({ page, context }) =
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
+  await page.getByRole('dialog', { name: 'Welcome to Seat Planner' }).getByRole('button', { name: 'Close' }).click()
 
   // A seated guest + a banquet so the receptionist sheet has something to find.
   await page.getByRole('button', { name: 'Generate a layout…' }).click()

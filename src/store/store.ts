@@ -81,6 +81,7 @@ export type Tool =
   | { kind: 'fixture'; fixtureKind: string }
   | { kind: 'calibrate'; points: { x: number; y: number }[] }
   | { kind: 'room'; points: { x: number; y: number }[] }
+  | { kind: 'perspective'; points: { x: number; y: number }[] }
 
 export type ColourBy = 'none' | 'side' | 'group' | 'dietary' | 'rsvp'
 

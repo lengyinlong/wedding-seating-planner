@@ -30,6 +30,7 @@ test('floor plan upload, calibration, fixture, import, save & reopen', async ({ 
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')
+  await page.getByRole('dialog', { name: 'Welcome to Seat Planner' }).getByRole('button', { name: 'Close' }).click()
 
   // Upload floor plan.
   const png = await makePng(page)
@@ -89,12 +90,13 @@ test('floor plan upload, calibration, fixture, import, save & reopen', async ({ 
 
   await page.evaluate(() => indexedDB.deleteDatabase('seat-planner'))
   await page.reload()
+  await page.getByRole('dialog', { name: 'Welcome to Seat Planner' }).getByRole('button', { name: 'Close' }).click()
   await page.getByRole('tab', { name: 'Seating' }).click()
   await page.getByRole('tab', { name: /All/ }).click()
   await expect(page.locator('.guest')).toHaveCount(0)
 
   const chooser2 = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: 'Open…' }).click()
+  await page.getByRole('button', { name: 'Open…', exact: true }).click()
   await (await chooser2).setFiles({ name: file.suggestedFilename(), mimeType: 'application/zip', buffer: bytes })
   await page.getByRole('tab', { name: 'Seating' }).click()
   await page.getByRole('tab', { name: /All/ }).click()

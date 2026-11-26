@@ -5,7 +5,9 @@ import { seatingForLayout } from '../model/seating'
 import type { Guest, Layout, WeddingData } from '../model/types'
 import { formatLength } from '../model/units'
 import { stageRef, useView } from '../canvas/view'
-import { EMPTY_FILTERS, useUi } from '../store/store'
+import { EMPTY_FILTERS, useAssets, useUi } from '../store/store'
+import { embedInPng } from './pngEmbed'
+import { writeBundle } from './bundle'
 import { download } from './files'
 import { SIDE_LABELS, RSVP_LABELS } from '../ui/guestView'
 
@@ -52,9 +54,11 @@ function flatten(url: string): Promise<string> {
   })
 }
 
-export async function exportPng(data: WeddingData, layout: Layout, mode: 'design' | 'seating') {
+export async function exportPng(data: WeddingData, layout: Layout, mode: 'design' | 'seating', embed = false) {
   const { url } = await renderLayoutPng(data, layout, { mode, maxPx: 5000 })
-  const blob = await (await fetch(url)).blob()
+  let blob = await (await fetch(url)).blob()
+  // Opt-in: hide the whole plan inside the picture so it can be re-opened for editing.
+  if (embed) blob = await embedInPng(blob, await writeBundle(data, useAssets.getState().assets))
   download(blob, `${slug(data.name)}-${slug(layout.name)}-${mode}.png`)
 }
 

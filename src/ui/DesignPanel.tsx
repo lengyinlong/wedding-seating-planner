@@ -32,7 +32,7 @@ export function DesignPanel() {
       <Section title="Floor plan">
         {!bg ? (
           <>
-            <p className="muted">Upload the venue's floor plan (PDF, photo, PNG/JPG or SVG), or draw the room yourself.</p>
+            <p className="muted">Upload the venue's floor plan (PDF, photo, PNG/JPG, SVG or CAD .dxf), or draw the room yourself.</p>
             <div className="btn-row">
               <button className="primary" onClick={upload}>
                 Upload floor plan
@@ -64,11 +64,16 @@ export function DesignPanel() {
                 Remove
               </button>
             </div>
+            {!bg.sourceName.toLowerCase().endsWith('.dxf') && (
+              <button className="link" onClick={() => setUi({ tool: { kind: 'perspective', points: [] }, selection: [] })} title="For photos taken at an angle">
+                Photo taken at an angle? Straighten it…
+              </button>
+            )}
             <label className="field">
               <span>Plan visibility</span>
               <input type="range" min={0.1} max={1} step={0.05} value={bg.opacity} onChange={(e) => mutateLayout((l) => void (l.background!.opacity = Number(e.target.value)))} />
             </label>
-            {bg.sourceAssetId && (
+            {bg.sourceAssetId && bg.sourceName.toLowerCase().endsWith('.pdf') && (
               <div className="inline">
                 <label className="field">
                   <span>PDF page</span>

@@ -21,6 +21,10 @@ export type Dialog =
   | { kind: 'off-plan' }
   | { kind: 'autoseat' }
   | { kind: 'rename-layout'; id: string }
+  | { kind: 'perspective'; points: Pt[] }
+  | { kind: 'wizard' }
+  | { kind: 'venue-export' }
+  | { kind: 'venue-import' }
 
 export const useDialog = create<{ dialog: Dialog; open: (d: Dialog) => void; close: () => void }>()((set) => ({
   dialog: null,

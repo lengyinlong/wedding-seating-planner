@@ -63,7 +63,29 @@ export async function uploadFloorPlan(file: File, pdfPage = 1): Promise<void> {
     return
   }
   if (lower.endsWith('.dxf')) {
-    toast('DXF import is coming in a later build. For now, export the drawing as PDF from your CAD app.', 'error')
+    try {
+      useUi.getState().set({ busy: 'Reading the CAD drawing…' })
+      const { renderDxf } = await import('./dxf')
+      const r = await renderDxf(await file.text())
+      const { add } = useAssets.getState()
+      const sourceAssetId = add({ name: file.name, type: 'application/dxf', blob: file })
+      const assetId = add({ name: file.name.replace(/\.dxf$/i, '') + '.png', type: 'image/png', blob: r.blob })
+      const bg: Background = { assetId, sourceAssetId, sourceName: file.name, pxWidth: r.pxWidth, pxHeight: r.pxHeight, mmPerPx: r.mmPerPx, calibrated: r.unitsKnown, x: 0, y: 0, rotation: 0, opacity: 0.85, locked: true }
+      mutateLayout((l) => {
+        l.background = bg
+        if (l.tables.length === 0 && l.fixtures.length === 0) l.room.outline = []
+      })
+      requestAnimationFrame(() => fitTo({ minX: 0, minY: 0, maxX: r.pxWidth * r.mmPerPx, maxY: r.pxHeight * r.mmPerPx }))
+      if (r.unitsKnown) toast(`CAD drawing loaded to scale (units: ${r.unitName}). Check a wall length to be sure.`)
+      else {
+        useUi.getState().set({ tool: { kind: 'calibrate', points: [] } })
+        toast("This DXF doesn't say what units it uses. Set the scale: click two points you know the distance between.")
+      }
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      useUi.getState().set({ busy: null })
+    }
     return
   }
   const { add } = useAssets.getState()
