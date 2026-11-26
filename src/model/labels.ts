@@ -23,7 +23,7 @@ export function nextFreeNumber(tables: Table[], skip: number[]): number {
  * Returns map tableId -> number. Cocktail tables are not numbered.
  */
 export function renumberReadingOrder(tables: Table[], skip: number[], rowTolerance = 800): Record<string, number> {
-  const numbered = tables.filter((t) => t.shape !== 'cocktail')
+  const numbered = tables.filter((t) => t.shape !== 'cocktail' && t.shape !== 'row')
   const vip = numbered.filter((t) => t.vip)
   const rest = numbered.filter((t) => !t.vip).sort((a, b) => a.y - b.y)
   const rows: Table[][] = []
@@ -37,7 +37,8 @@ export function renumberReadingOrder(tables: Table[], skip: number[], rowToleran
   return Object.fromEntries(ordered.map((t, i) => [t.id, nums[i]]))
 }
 
-export function tableLabel(t: Pick<Table, 'number' | 'name' | 'vip'>): string {
+export function tableLabel(t: Pick<Table, 'number' | 'name' | 'vip'> & { shape?: Table['shape'] }): string {
+  if (t.shape === 'row') return `Row ${t.name ?? ''}`.trim()
   const num = t.number != null ? `Table ${t.number}` : ''
   if (num && t.name) return `${num} – ${t.name}`
   return t.name || num || (t.vip ? 'Main table' : 'Table')

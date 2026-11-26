@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react'
 import { parseQuickList } from '../model/guests'
 import { seatingForLayout, seatingIssues } from '../model/seating'
 import { tableLabel } from '../model/labels'
+import { seatLabel } from '../model/presets'
+import { checkRules } from '../model/autoseat'
+import { AutoSeatBar, RulesEditor, RulesList } from './SeatingExtras'
 import type { Guest, Rsvp, Side } from '../model/types'
 import { EMPTY_FILTERS, mutateLayout, useActiveLayout, usePlan, useUi, type ColourBy, type Filters } from '../store/store'
 import { useDialog } from '../canvas/tools'
@@ -52,6 +55,8 @@ export function GuestPanel() {
           <button onClick={() => open({ kind: 'guests-import' })}>Paste / import list</button>
         </div>
       </Section>
+
+      <AutoSeatBar />
 
       <div className="guest-tools">
         <input className="search" type="search" placeholder="Search guests…" value={search} onChange={(e) => setUi({ search: e.target.value })} aria-label="Search guests" />
@@ -237,6 +242,18 @@ function GuestEditor({ g }: { g: Guest }) {
           options={[{ value: '', label: '— not seated —' }, ...layout.tables.filter((t) => t.seats > 0).map((t) => ({ value: t.id, label: tableLabel(t) }))]}
           onChange={(v) => mutateLayout((l) => (v ? (l.assignments[g.id] = { tableId: v, pinned: true }) : delete l.assignments[g.id]))}
         />
+        {a && (() => {
+          const t = layout.tables.find((x) => x.id === a.tableId)
+          if (!t) return null
+          return (
+            <Select
+              label="Seat"
+              value={a.seat != null ? String(a.seat) : ''}
+              options={[{ value: '', label: 'Any free seat' }, ...Array.from({ length: t.seats }, (_, i) => ({ value: String(i), label: `Seat ${seatLabel(t, i)}` }))]}
+              onChange={(v) => mutateLayout((l) => void (l.assignments[g.id] = { tableId: t.id, seat: v === '' ? undefined : Number(v), pinned: true }))}
+            />
+          )
+        })()}
         {household.length > 0 && a && (
           <button className="link" onClick={() => mutateLayout((l) => household.forEach((h) => (l.assignments[h.id] = { tableId: a.tableId, pinned: true })))}>
             Seat their household at the same table
@@ -244,6 +261,7 @@ function GuestEditor({ g }: { g: Guest }) {
         )}
         <p className="muted">Tip: with a guest selected, tap any table or chair on the plan to seat them.</p>
       </Section>
+      <RulesEditor g={g} />
       <div className="btn-row pad">
         <button
           className="danger-text"
@@ -268,7 +286,8 @@ function SeatingSummary() {
   const guests = usePlan((s) => s.data.guests)
   const setUi = useUi((s) => s.set)
   const seating = useMemo(() => seatingForLayout(layout, guests), [layout, guests])
-  const issues = seatingIssues(layout, guests, seating, tableLabel)
+  const rules = usePlan((s) => s.data.rules)
+  const issues = [...seatingIssues(layout, guests, seating, tableLabel), ...checkRules(layout, guests, rules).map((r) => ({ message: r.message, guestId: r.rule.guestIds[0] }))]
   const seated = Object.keys(layout.assignments).length
   const coming = guests.filter((g) => g.rsvp !== 'declined').length
   const seats = layout.tables.reduce((a, t) => a + t.seats, 0)
@@ -309,6 +328,7 @@ function SeatingSummary() {
           </ul>
         )}
       </Section>
+      <RulesList />
       <Section title="How to seat people">
         <ul className="tips">
           <li>Drag a name from the list onto a table (any free chair) or onto a specific chair.</li>

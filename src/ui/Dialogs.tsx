@@ -4,8 +4,9 @@ import { applyCalibration, useDialog } from '../canvas/tools'
 import { SHAPE_LABELS } from '../model/catalog'
 import { newId, newLayout, newWedding, rectOutline } from '../model/factory'
 import { suggestedSeats } from '../model/geometry'
-import { GUEST_FIELD_LABELS, guessMapping, looksLikeHeader, normaliseName, parseDelimited, rowsToGuests, type GuestField } from '../model/guests'
-import { parseSkipList } from '../model/labels'
+import { GUEST_FIELD_LABELS, guessMapping, looksLikeHeader, parseDelimited, rowsToGuests, type GuestField } from '../model/guests'
+import { parseSkipList, tableLabel } from '../model/labels'
+import { FIELD_LABEL, planMerge, type MergePlan, type MissingAction } from '../model/merge'
 import type { TableShape, TableType, UnitSystem } from '../model/types'
 import { formatLength, parseLength } from '../model/units'
 import { exportPng, exportXlsx, planFits, printPlan, renderLayoutPng, type PrintOptions } from '../io/exports'
@@ -14,6 +15,7 @@ import { startNewPlan, saveToFile } from '../io/persist'
 import { mutateLayout, toast, useActiveLayout, usePlan, useUi } from '../store/store'
 import { Check, LengthInput, Modal, NumberInput, Select, TextInput } from './controls'
 import { ShapeIcon } from './DesignPanel'
+import { AddLayoutDialog, AutoSeatDialog, GenerateDialog, OffPlanDialog, RenameLayoutDialog } from './Phase2Dialogs'
 
 export function Dialogs() {
   const d = useDialog((s) => s.dialog)
@@ -40,6 +42,16 @@ export function Dialogs() {
       return <HelpDialog onClose={close} />
     case 'dwg':
       return <DwgDialog onClose={close} />
+    case 'generate':
+      return <GenerateDialog onClose={close} />
+    case 'add-layout':
+      return <AddLayoutDialog onClose={close} />
+    case 'rename-layout':
+      return <RenameLayoutDialog id={d.id} onClose={close} />
+    case 'off-plan':
+      return <OffPlanDialog onClose={close} />
+    case 'autoseat':
+      return <AutoSeatDialog onClose={close} />
   }
 }
 
@@ -135,6 +147,7 @@ function TableTypesDialog({ onClose }: { onClose: () => void }) {
       halfmoon: { shape, width: 1500, depth: 750 },
       serpentine: { shape, width: 0, depth: 760, innerRadius: 1200, arcDeg: 90, arcSeating: 'outer' },
       cocktail: { shape, width: 800, depth: 800 },
+      row: { shape, width: 5400, depth: 450 },
     }
     const g = base[shape]
     mutate((d) => void d.tableTypes.push({ ...g, id: newId(), name: `New ${SHAPE_LABELS[shape].toLowerCase()}`, seats: shape === 'cocktail' ? 0 : suggestedSeats(g, settings) }))
@@ -226,7 +239,10 @@ function GuestImportDialog({ onClose }: { onClose: () => void }) {
   const [hasHeader, setHasHeader] = useState(true)
   const [mapping, setMapping] = useState<GuestField[]>([])
   const [paste, setPaste] = useState('')
-  const [skipDupes, setSkipDupes] = useState(true)
+  const [review, setReview] = useState(false)
+  const [skipNew, setSkipNew] = useState<Set<number>>(new Set())
+  const [skipChanges, setSkipChanges] = useState<Set<string>>(new Set())
+  const [missingAction, setMissingAction] = useState<MissingAction>('keep')
 
   const load = (r: string[][]) => {
     if (!r.length) return toast('No rows found.', 'error')
@@ -249,42 +265,80 @@ function GuestImportDialog({ onClose }: { onClose: () => void }) {
 
   const body = useMemo(() => (rows ? (hasHeader ? rows.slice(1) : rows) : []), [rows, hasHeader])
   const preview = useMemo(() => rowsToGuests(body, mapping), [body, mapping])
-  const existing = new Set(data.guests.map((g) => normaliseName(g.name)))
-  const dupes = preview.filter((p) => existing.has(normaliseName(p.guest.name)))
   const fieldsOk = mapping.includes('name') || mapping.includes('firstName') || mapping.includes('lastName')
+  const merging = data.guests.length > 0
+  const plan = useMemo(() => (merging && review ? planMerge(data.guests, preview, mapping) : null), [merging, review, data.guests, preview, mapping])
+  const layout = data.layouts.find((l) => l.id === layoutId) ?? data.layouts[0]
+  const findTable = (v?: string) => (v ? layout.tables.find((t) => String(t.number) === v || t.name?.toLowerCase() === v.toLowerCase() || tableLabel(t).toLowerCase() === v.toLowerCase()) : undefined)
 
   const doImport = () => {
-    const list = skipDupes ? preview.filter((p) => !existing.has(normaliseName(p.guest.name))) : preview
-    const layout = data.layouts.find((l) => l.id === layoutId) ?? data.layouts[0]
     let seated = 0
+    let updated = 0
+    let added = 0
+    let missingDone = 0
     mutate((d) => {
-      d.guests.push(...list.map((p) => p.guest))
       const l = d.layouts.find((x) => x.id === layout.id)!
-      for (const p of list) {
-        if (!p.table) continue
-        const t = l.tables.find((t) => String(t.number) === p.table || t.name?.toLowerCase() === p.table!.toLowerCase())
-        if (t) {
-          l.assignments[p.guest.id] = { tableId: t.id, pinned: true }
+      const seat = (gid: string, table?: string) => {
+        const t = findTable(table)
+        if (t && l.assignments[gid]?.tableId !== t.id) {
+          l.assignments[gid] = { tableId: t.id, pinned: true }
           seated++
         }
       }
+      const toAdd = plan ? plan.added.filter((_, i) => !skipNew.has(i)) : preview
+      // Plus-ones point at their host's new id; if the host matched an existing guest, re-point.
+      const hostMap = new Map<string, string>()
+      if (plan) {
+        for (const m of plan.matched) {
+          hostMap.set(m.incoming.guest.id, m.existing.id)
+          if (skipChanges.has(m.existing.id)) continue
+          const g = d.guests.find((x) => x.id === m.existing.id)!
+          for (const c of m.changes) (g as unknown as Record<string, unknown>)[c.field] = c.to
+          if (m.changes.length) updated++
+          seat(g.id, m.incoming.table)
+        }
+        for (const gm of plan.missing) {
+          if (missingAction === 'keep') continue
+          missingDone++
+          if (missingAction === 'decline') d.guests.find((x) => x.id === gm.id)!.rsvp = 'declined'
+          else {
+            d.guests = d.guests.filter((x) => x.id !== gm.id)
+            for (const ll of d.layouts) delete ll.assignments[gm.id]
+          }
+        }
+      }
+      for (const p of toAdd) {
+        if (p.guest.plusOneOf && hostMap.has(p.guest.plusOneOf)) p.guest.plusOneOf = hostMap.get(p.guest.plusOneOf)
+        d.guests.push(p.guest)
+        added++
+        seat(p.guest.id, p.table)
+      }
     })
-    toast(`Added ${list.length} guests${seated ? `, ${seated} already seated from the Table column` : ''}.`)
+    const parts = [added && `added ${added}`, updated && `updated ${updated}`, missingDone && `${missingAction === 'decline' ? 'marked declined' : 'removed'} ${missingDone}`, seated && `seated ${seated} from the Table column`].filter(Boolean)
+    toast(parts.length ? `Guest list: ${parts.join(', ')}.` : 'Nothing changed — your list is up to date.')
     onClose()
   }
 
+  const fmt = (v: unknown) => (v === true ? 'yes' : v === false ? 'no' : v == null || v === '' ? '—' : String(v))
+
   return (
     <Modal
-      title="Add guests from a list"
+      title={merging ? 'Add or update guests from a list' : 'Add guests from a list'}
       onClose={onClose}
       wide
       footer={
         rows && (
           <>
-            <button onClick={() => setRows(null)}>Back</button>
-            <button className="primary" disabled={!fieldsOk || !preview.length} onClick={doImport}>
-              Add {skipDupes ? preview.length - dupes.length : preview.length} guests
-            </button>
+            <button onClick={() => (review ? setReview(false) : setRows(null))}>Back</button>
+            {merging && !review ? (
+              <button className="primary" disabled={!fieldsOk || !preview.length} onClick={() => setReview(true)}>
+                Next: review changes
+              </button>
+            ) : (
+              <button className="primary" disabled={!fieldsOk || !preview.length} onClick={doImport}>
+                {plan ? 'Apply changes' : `Add ${preview.length} guests`}
+              </button>
+            )}
           </>
         )
       }
@@ -294,6 +348,7 @@ function GuestImportDialog({ onClose }: { onClose: () => void }) {
           <p>
             Copy rows from Excel or Google Sheets and paste them below (include the header row if you have one), or upload a CSV / Excel file. RSVP sites (Zola, The Knot, Google Forms…) can all export CSV.
           </p>
+          {merging && <p className="muted">Already have guests? Import your updated list — we'll match people up, keep everyone's seats, and show you what changed before anything is saved.</p>}
           <textarea className="paste" rows={8} placeholder={'Name\tSide\tGroup\tDietary\nAunty May\tBride\tFamily\tVegetarian'} value={paste} onChange={(e) => setPaste(e.target.value)} />
           <div className="btn-row">
             <button className="primary" disabled={!paste.trim()} onClick={() => load(parseDelimited(paste))}>
@@ -302,6 +357,19 @@ function GuestImportDialog({ onClose }: { onClose: () => void }) {
             <button onClick={fromFile}>Upload CSV / Excel…</button>
           </div>
         </>
+      ) : plan ? (
+        <MergeReview
+          plan={plan}
+          fmt={fmt}
+          skipNew={skipNew}
+          setSkipNew={setSkipNew}
+          skipChanges={skipChanges}
+          setSkipChanges={setSkipChanges}
+          missingAction={missingAction}
+          setMissingAction={setMissingAction}
+          seatedIds={new Set(Object.keys(layout.assignments))}
+          tableChanged={(m) => { const t = findTable(m.incoming.table); return !!t && layout.assignments[m.existing.id]?.tableId !== t.id }}
+        />
       ) : (
         <>
           <Check label="First row is a header" checked={hasHeader} onChange={setHasHeader} />
@@ -339,10 +407,99 @@ function GuestImportDialog({ onClose }: { onClose: () => void }) {
           <p>
             <b>{preview.length}</b> guests found{preview.some((p) => p.guest.plusOneOf) ? ' (including plus-ones)' : ''}.
           </p>
-          {dupes.length > 0 && <Check label={`Skip ${dupes.length} already on your list (${dupes.slice(0, 3).map((d) => d.guest.name).join(', ')}${dupes.length > 3 ? '…' : ''})`} checked={skipDupes} onChange={setSkipDupes} />}
         </>
       )}
     </Modal>
+  )
+}
+
+function MergeReview(p: {
+  plan: MergePlan
+  fmt: (v: unknown) => string
+  skipNew: Set<number>
+  setSkipNew: (s: Set<number>) => void
+  skipChanges: Set<string>
+  setSkipChanges: (s: Set<string>) => void
+  missingAction: MissingAction
+  setMissingAction: (a: MissingAction) => void
+  seatedIds: Set<string>
+  tableChanged: (m: MergePlan['matched'][number]) => boolean
+}) {
+  const changed = p.plan.matched.filter((m) => m.changes.length || p.tableChanged(m))
+  const same = p.plan.matched.length - changed.length
+  const toggle = <T,>(set: Set<T>, v: T, fn: (s: Set<T>) => void) => {
+    const n = new Set(set)
+    if (n.has(v)) n.delete(v)
+    else n.add(v)
+    fn(n)
+  }
+  return (
+    <div className="merge">
+      <p>
+        <b>{p.plan.matched.length}</b> matched ({same} unchanged) · <b>{p.plan.added.length}</b> new · <b>{p.plan.missing.length}</b> not in the new list. Seats are kept for everyone who matched.
+      </p>
+      {changed.length > 0 && (
+        <section>
+          <h3>Changed ({changed.length})</h3>
+          <ul className="merge-list">
+            {changed.map((m) => (
+              <li key={m.existing.id}>
+                <label className="check">
+                  <input type="checkbox" checked={!p.skipChanges.has(m.existing.id)} onChange={() => toggle(p.skipChanges, m.existing.id, p.setSkipChanges)} />
+                  <span>
+                    <b>{m.existing.name}</b>
+                    {m.how === 'similar' && <em className="warn"> (matched “{m.incoming.guest.name}” by similar spelling)</em>}
+                    {m.changes.map((c) => (
+                      <span key={String(c.field)} className="chg">
+                        {FIELD_LABEL[c.field] ?? String(c.field)}: <s>{p.fmt(c.from)}</s> → {p.fmt(c.to)}
+                      </span>
+                    ))}
+                    {p.tableChanged(m) && <span className="chg">Table → {m.incoming.table}</span>}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {p.plan.added.length > 0 && (
+        <section>
+          <h3>New guests ({p.plan.added.length})</h3>
+          <ul className="merge-list cols">
+            {p.plan.added.map((a, i) => (
+              <li key={a.guest.id}>
+                <label className="check">
+                  <input type="checkbox" checked={!p.skipNew.has(i)} onChange={() => toggle(p.skipNew, i, p.setSkipNew)} />
+                  <span>{a.guest.name}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {p.plan.missing.length > 0 && (
+        <section>
+          <h3>Not in the new list ({p.plan.missing.length})</h3>
+          <p className="muted">
+            {p.plan.missing
+              .slice(0, 12)
+              .map((g) => g.name + (p.seatedIds.has(g.id) ? ' (seated)' : ''))
+              .join(', ')}
+            {p.plan.missing.length > 12 ? '…' : ''}
+          </p>
+          <Select<MissingAction>
+            label="What should happen to them?"
+            value={p.missingAction}
+            options={[
+              { value: 'keep', label: 'Keep them as they are' },
+              { value: 'decline', label: 'Mark as declined (keeps them on file)' },
+              { value: 'remove', label: 'Remove them from the guest list' },
+            ]}
+            onChange={p.setMissingAction}
+          />
+        </section>
+      )}
+    </div>
   )
 }
 

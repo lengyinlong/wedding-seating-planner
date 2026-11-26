@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react'
 import { Arc, Circle, Ellipse, Group, Rect, Text } from 'react-konva'
 import type Konva from 'konva'
-import { chairPositions, seatFit } from '../model/geometry'
+import { chairPositions, seatFit, tableRadius } from '../model/geometry'
 import { shortTableLabel } from '../model/labels'
 import type { Guest, Settings, Table } from '../model/types'
 import type { TableSeating } from '../model/seating'
@@ -23,8 +23,12 @@ interface Props {
   showNames: boolean
   /** Name font size in mm (scaled so names stay legible when zoomed out). */
   nameSize: number
+  /** Rows: distance to the next row behind (mm), to fit name labels. */
+  rowGap?: number
   highlightGuest?: string | null
   dropTarget?: { seat?: number } | null
+  /** Spacing/safety problem highlight. */
+  issue?: 'warn' | 'error'
   onSelect: (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => void
   onMove: (x: number, y: number) => void
   onGuestDragStart?: (guestId: string) => void
@@ -50,6 +54,9 @@ function TableTop({ t, stroke, fill }: { t: Table; stroke: string; fill: string 
       return <Rect x={-t.width / 2} y={-t.depth / 2} width={t.width} height={t.depth} fill={fill} stroke={stroke} strokeWidth={sw} cornerRadius={30} />
     case 'halfmoon':
       return <Arc innerRadius={0} outerRadius={t.width / 2} angle={180} fill={fill} stroke={stroke} strokeWidth={sw} />
+    case 'row':
+      // invisible hit area behind the chairs so the whole row can be grabbed
+      return <Rect x={-t.width / 2 - 100} y={-300} width={t.width + 200} height={600} fill="rgba(0,0,0,0.001)" stroke={stroke === TABLE_STROKE ? undefined : stroke} strokeWidth={sw} dash={[80, 60]} />
     case 'serpentine': {
       const inner = t.innerRadius ?? 1000
       const sweep = t.arcDeg ?? 90
@@ -58,8 +65,9 @@ function TableTop({ t, stroke, fill }: { t: Table; stroke: string; fill: string 
   }
 }
 
-/** Label position: centre of the table top (serpentine/halfmoon need offsets). */
+/** Label position: centre of the table top (serpentine/halfmoon need offsets; rows: left of the row). */
 function labelCentre(t: Table) {
+  if (t.shape === 'row') return { x: -t.width / 2 - 450, y: 0 }
   if (t.shape === 'halfmoon') return { x: 0, y: t.width / 6 }
   if (t.shape === 'serpentine') return { x: 0, y: (t.innerRadius ?? 1000) + t.depth / 2 }
   return { x: 0, y: 0 }
@@ -74,7 +82,9 @@ export const TableNode = memo(function TableNode(p: Props) {
   const stroke = p.selected ? '#1a73e8' : fit === 'overfull' ? '#c62828' : fit === 'cramped' ? '#e69f00' : TABLE_STROKE
   const lc = labelCentre(t)
   const label = shortTableLabel(t)
-  const fontSize = Math.min(Math.max(t.width, 800) * 0.22, 380)
+  const isRow = t.shape === 'row'
+  const fontSize = isRow ? 300 : Math.min(Math.max(t.width, 800) * 0.22, 380)
+  const haloR = tableRadius(t) + settings.chairDepth + 150
 
   return (
     <Group
@@ -95,6 +105,12 @@ export const TableNode = memo(function TableNode(p: Props) {
         p.onMove(x, y)
       }}
     >
+      {p.issue &&
+        (isRow ? (
+          <Rect x={-t.width / 2 - 200} y={-450} width={t.width + 400} height={900} cornerRadius={200} fill={p.issue === 'error' ? 'rgba(198,40,40,0.16)' : 'rgba(230,159,0,0.18)'} stroke={p.issue === 'error' ? '#c62828' : '#e69f00'} strokeWidth={30} dash={[100, 70]} listening={false} />
+        ) : (
+          <Circle radius={haloR} fill={p.issue === 'error' ? 'rgba(198,40,40,0.12)' : 'rgba(230,159,0,0.14)'} stroke={p.issue === 'error' ? '#c62828' : '#e69f00'} strokeWidth={30} dash={[100, 70]} listening={false} />
+        ))}
       {chairs.map((c, i) => {
         const gid = p.seating?.chairs[i]
         const cg = gid ? p.guestById?.get(gid) : undefined
@@ -121,6 +137,9 @@ export const TableNode = memo(function TableNode(p: Props) {
       <TableTop t={t} stroke={stroke} fill={p.dropTarget && p.dropTarget.seat == null ? '#fff3c4' : t.vip ? '#fdeef3' : TABLE_FILL} />
       <Group x={lc.x} y={lc.y} rotation={-t.rotation}>
         <Text text={label} fontSize={fontSize} fontStyle="bold" fill="#3d3326" align="center" verticalAlign="middle" width={2000} height={fontSize * 1.2} offsetX={1000} offsetY={p.seating ? fontSize * 0.85 : fontSize * 0.6} listening={false} />
+        {t.reserved && !p.seating && (
+          <Text text={'Reserved: ' + t.reserved} fontSize={160} fill="#a2456b" fontStyle="italic" align={isRow ? 'right' : 'center'} width={isRow ? 3000 : 3000} offsetX={isRow ? 2800 : 1500} y={isRow ? -80 : fontSize * 0.5} listening={false} />
+        )}
         {p.seating && t.seats > 0 && (
           <Text
             text={`${count}/${t.seats}`}
@@ -145,16 +164,20 @@ export const TableNode = memo(function TableNode(p: Props) {
           const lx = c.x + Math.cos(a) * settings.chairDepth * 0.9
           const ly = c.y + Math.sin(a) * settings.chairDepth * 0.9
           return (
-            <Group key={'n' + i} x={lx} y={ly} rotation={-t.rotation}>
+            <Group key={'n' + i} x={isRow ? c.x : lx} y={isRow ? c.y + settings.chairDepth * 0.5 : ly} rotation={isRow ? 0 : -t.rotation}>
               <Text
-                text={cg.guest.name.length > 14 ? cg.guest.name.split(/\s+/)[0] : cg.guest.name}
-                fontSize={p.nameSize}
+                // Rows: names run vertically down the gap behind each chair, clipped to fit before the next row.
+                rotation={isRow ? 90 : 0}
+                text={isRow ? cg.guest.name.split(/\s+/)[0] : cg.guest.name.length > 14 ? cg.guest.name.split(/\s+/)[0] : cg.guest.name}
+                fontSize={isRow ? Math.min(p.nameSize, settings.chairWidth * 0.32) : p.nameSize}
                 fill="#222"
                 opacity={cg.dim ? 0.3 : 1}
-                align="center"
-                width={p.nameSize * 9}
-                offsetX={p.nameSize * 4.5}
-                offsetY={p.nameSize / 2}
+                align={isRow ? 'left' : 'center'}
+                width={isRow ? Math.max(300, (p.rowGap ?? 950) - settings.chairDepth - 60) : p.nameSize * 9}
+                wrap={isRow ? 'none' : 'word'}
+                ellipsis={isRow}
+                offsetX={isRow ? 0 : p.nameSize * 4.5}
+                offsetY={isRow ? Math.min(p.nameSize, settings.chairWidth * 0.32) / 2 : p.nameSize / 2}
                 draggable={!!p.onGuestDragEnd}
                 onDragStart={(e) => {
                   e.cancelBubble = true

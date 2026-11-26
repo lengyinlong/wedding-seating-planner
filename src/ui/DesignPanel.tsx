@@ -5,7 +5,6 @@ import { pickFile } from '../io/files'
 import { mutateLayout, useActiveLayout, usePlan, useUi } from '../store/store'
 import { useDialog } from '../canvas/tools'
 import { Section } from './controls'
-import { newFixture } from '../model/factory'
 import { useState } from 'react'
 
 export function DesignPanel() {
@@ -24,6 +23,12 @@ export function DesignPanel() {
 
   return (
     <div className="panel-scroll">
+      <Section title="Quick layout">
+        <p className="muted">{layout.style === 'theatre' ? 'Fill the room with rows of chairs, with an aisle and reserved family rows.' : 'Pick a style (Chinese banquet, Western, long tables, cabaret) and we place the tables to fit your room.'}</p>
+        <button className={layout.tables.length ? '' : 'primary'} onClick={() => open({ kind: 'generate' })}>
+          {layout.style === 'theatre' ? 'Add rows of chairs…' : 'Generate a layout…'}
+        </button>
+      </Section>
       <Section title="Floor plan">
         {!bg ? (
           <>
@@ -119,14 +124,7 @@ export function DesignPanel() {
           {c.id === 'rooms' && (
             <button
               className="link"
-              onClick={() => {
-                const where = prompt('Where is it? (e.g. "Level 2, Room 205")')
-                if (!where) return
-                const kind = confirm("Is this the bride's room? OK = Bride's room, Cancel = Groom's room") ? 'bride-room' : 'groom-room'
-                const f = newFixture(kind, 0, 0)
-                f.offPlan = where
-                mutateLayout((l) => void l.fixtures.push(f))
-              }}
+              onClick={() => open({ kind: 'off-plan' })}
             >
               + Add a room that's elsewhere in the venue
             </button>

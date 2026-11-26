@@ -82,6 +82,9 @@ function seatSegments(g: TableGeometry): Segment[] {
   switch (g.shape) {
     case 'cocktail':
       return []
+    case 'row':
+      // chairs sit on the row line itself (no table top); they face the front (-y)
+      return [lineSegment(-w / 2, 0, w / 2, 0, 0, 1)]
     case 'round': {
       const r = w / 2
       const open = Math.min(Math.max(g.openArcDeg ?? 0, 0), 300)
@@ -176,7 +179,7 @@ export function chairPositions(g: TableGeometry, seats: number, settings: Pick<S
   const order = raw.map((r, i) => ({ i, rem: r - Math.floor(r) })).sort((a, b) => b.rem - a.rem || a.i - b.i)
   for (let k = 0; left > 0; k = (k + 1) % order.length, left--) alloc[order[k].i]++
 
-  const offset = settings.chairDepth * 0.45
+  const offset = g.shape === 'row' ? 0 : settings.chairDepth * 0.45
   const out: ChairPos[] = []
   segs.forEach((s, i) => {
     const n = alloc[i]
@@ -205,10 +208,65 @@ export function toWorld(local: Pt, origin: Pt & { rotation: number }): Pt {
 /** Axis-aligned extents of the table top in local space, used for hit/spacing checks. */
 export function tableRadius(g: TableGeometry): number {
   if (g.shape === 'serpentine') return (g.innerRadius ?? 1000) + g.depth
+  if (g.shape === 'row') return g.width / 2
   return Math.hypot(g.width, g.depth) / 2
 }
 
 /** Distance between two room-space points. */
 export function dist(a: Pt, b: Pt): number {
   return Math.hypot(a.x - b.x, a.y - b.y)
+}
+
+/**
+ * Points along the outline of a table top (local coords), used for spacing checks.
+ * Rows of chairs use the chairs' footprint instead (there is no table top).
+ */
+export function tableOutline(g: TableGeometry, chairDepth = 450, n = 32): Pt[] {
+  const w = g.width
+  const d = g.depth
+  const pts: Pt[] = []
+  const arc = (r: number, start: number, sweep: number, k: number) => {
+    for (let i = 0; i <= k; i++) {
+      const a = rad(start + (sweep * i) / k)
+      pts.push({ x: r * Math.cos(a), y: r * Math.sin(a) })
+    }
+  }
+  const rect = (hw: number, hd: number) => {
+    const k = Math.max(2, Math.round(n / 4))
+    for (let i = 0; i < k; i++) {
+      const t = i / k
+      pts.push({ x: -hw + 2 * hw * t, y: -hd }, { x: hw, y: -hd + 2 * hd * t }, { x: hw - 2 * hw * t, y: hd }, { x: -hw, y: hd - 2 * hd * t })
+    }
+  }
+  switch (g.shape) {
+    case 'round':
+    case 'cocktail':
+      arc(w / 2, 0, 360, n)
+      break
+    case 'oval':
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2
+        pts.push({ x: (w / 2) * Math.cos(a), y: (d / 2) * Math.sin(a) })
+      }
+      break
+    case 'rect':
+    case 'square':
+      rect(w / 2, d / 2)
+      break
+    case 'halfmoon':
+      arc(w / 2, 0, 180, n)
+      for (let i = 0; i <= 4; i++) pts.push({ x: w / 2 - (w * i) / 4, y: 0 })
+      break
+    case 'serpentine': {
+      const inner = g.innerRadius ?? 1000
+      const sweep = g.arcDeg ?? 90
+      arc(inner + d, 90 - sweep / 2, sweep, n / 2)
+      if (inner > 0) arc(inner, 90 - sweep / 2, sweep, n / 2)
+      break
+    }
+    case 'row':
+      rect(w / 2, chairDepth / 2)
+      break
+  }
+  return pts
 }

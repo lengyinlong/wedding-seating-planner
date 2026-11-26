@@ -5,6 +5,7 @@ import type { Fixture, RectSeating, Table } from '../model/types'
 import { diameterFromCircumference, formatLength } from '../model/units'
 import { newId } from '../model/factory'
 import { mutateLayout, useActiveLayout, usePlan, useUi } from '../store/store'
+import { spacingIssues, type SpacingIssue } from '../model/spacing'
 import { Check, LengthInput, NumberInput, Section, Select, TextInput } from './controls'
 
 export function Inspector() {
@@ -60,26 +61,40 @@ export function duplicateSelection() {
 
 function TableInspector({ t }: { t: Table }) {
   const { settings, units, tableTypes } = usePlan((s) => s.data)
+  const layout = useActiveLayout()
   const type = tableTypes.find((x) => x.id === t.typeId)
   const suggested = suggestedSeats(t, settings)
   const max = maxSeats(t, settings)
   const fit = seatFit(t, t.seats, settings)
+  const isRow = t.shape === 'row'
+  const issues = spacingIssues(layout, settings).filter((i) => i.ids.includes(t.id))
   const diameter = t.shape === 'round' || t.shape === 'cocktail' || t.shape === 'halfmoon'
 
   return (
     <div className="panel-scroll">
+      {issues.length > 0 && <IssueList issues={issues} />}
       <Section title={tableLabel(t)}>
         <p className="muted">
           {SHAPE_LABELS[t.shape]}
           {type ? ` · from “${type.name}”` : ''}
         </p>
-        <div className="grid2">
-          <NumberInput label="Number" value={t.number ?? 0} min={0} onChange={(n) => update(t.id, { number: n || undefined })} />
-          <TextInput label="Name (optional)" value={t.name ?? ''} placeholder="e.g. Rose" onChange={(s) => update(t.id, { name: s || undefined })} />
-        </div>
-        <Check label="VIP / main table" checked={!!t.vip} onChange={(b) => update(t.id, { vip: b })} />
+        {isRow ? (
+          <div className="grid2">
+            <TextInput label="Row label" value={t.name ?? ''} placeholder="e.g. A" onChange={(s) => update(t.id, { name: s || undefined })} />
+            <NumberInput label="First seat number" value={t.seatStart ?? 1} min={1} onChange={(n) => update(t.id, { seatStart: n })} />
+          </div>
+        ) : (
+          <>
+            <div className="grid2">
+              <NumberInput label="Number" value={t.number ?? 0} min={0} onChange={(n) => update(t.id, { number: n || undefined })} />
+              <TextInput label="Name (optional)" value={t.name ?? ''} placeholder="e.g. Rose" onChange={(s) => update(t.id, { name: s || undefined })} />
+            </div>
+            <Check label="VIP / main table" checked={!!t.vip} onChange={(b) => update(t.id, { vip: b })} />
+          </>
+        )}
+        <TextInput label="Reserved for (optional)" value={t.reserved ?? ''} placeholder="e.g. Bride's family" onChange={(s) => update(t.id, { reserved: s || undefined })} />
       </Section>
-      <Section title="Size">
+      {!isRow && <Section title="Size">
         {diameter ? (
           <>
             <LengthInput label="Diameter" value={t.width} units={units} onChange={(mm) => update(t.id, { width: mm, depth: t.shape === 'halfmoon' ? mm / 2 : mm })} />
@@ -115,11 +130,11 @@ function TableInspector({ t }: { t: Table }) {
           />
         )}
         {t.shape === 'round' && <NumberInput label="Leave open toward front (cabaret)" value={t.openArcDeg ?? 0} min={0} max={180} step={15} suffix="°" onChange={(n) => update(t.id, { openArcDeg: n || undefined })} />}
-      </Section>
+      </Section>}
       {t.shape !== 'cocktail' && (
         <Section title="Seats">
-          <NumberInput label="Seats" value={t.seats} min={0} max={60} onChange={(n) => update(t.id, { seats: n })} />
-          <p className={fit === 'ok' ? 'muted' : fit === 'cramped' ? 'warn' : 'err'}>
+          <NumberInput label="Seats" value={t.seats} min={0} max={60} onChange={(n) => update(t.id, isRow ? { seats: n, width: Math.max(1, n) * (settings.chairWidth + settings.chairGap) - settings.chairGap } : { seats: n })} />
+          {!isRow && <><p className={fit === 'ok' ? 'muted' : fit === 'cramped' ? 'warn' : 'err'}>
             Comfortable: <b>{suggested}</b> · Squeezed max: <b>{max}</b>
             {fit === 'cramped' && ' — this will be tight.'}
             {fit === 'overfull' && ' — chairs will overlap!'}
@@ -128,7 +143,7 @@ function TableInspector({ t }: { t: Table }) {
             <button className="link" onClick={() => update(t.id, { seats: suggested })}>
               Use {suggested} seats
             </button>
-          )}
+          )}</>}
         </Section>
       )}
       <Section title="Position">
@@ -216,6 +231,7 @@ function LayoutSummary() {
         </dl>
         {attending > seats && <p className="warn">You need {attending - seats} more seats.</p>}
       </Section>
+      <CheckUps />
       <Section title="Table numbers">
         <p className="muted">Numbers tables left-to-right, row by row, VIP tables first. Skipped numbers: {settings.skipNumbers.join(', ') || 'none'} (change in ⚙ Settings).</p>
         <button
@@ -246,4 +262,39 @@ function polygonArea(pts: { x: number; y: number }[]) {
     a += p.x * q.y - q.x * p.y
   }
   return Math.abs(a) / 2
+}
+
+function IssueList({ issues }: { issues: SpacingIssue[] }) {
+  const setUi = useUi((s) => s.set)
+  return (
+    <ul className="issues boxed" role="list">
+      {issues.map((i, k) => (
+        <li key={k} className={i.severity === 'error' ? 'err' : 'warn'}>
+          <button className="link" onClick={() => setUi({ selection: i.ids.slice(0, 1) })}>
+            {i.severity === 'error' ? '⛔ ' : '⚠ '}
+            {i.message}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function CheckUps() {
+  const layout = useActiveLayout()
+  const settings = usePlan((s) => s.data.settings)
+  const issues = spacingIssues(layout, settings)
+  return (
+    <Section title={`Check-ups (${issues.length})`}>
+      {issues.length === 0 ? (
+        <p className="muted">{layout.tables.length ? 'Spacing, exits and walls all look good.' : 'Place some tables and we’ll check spacing, exits and walls.'}</p>
+      ) : (
+        <>
+          <IssueList issues={issues.slice(0, 30)} />
+          {issues.length > 30 && <p className="muted">…and {issues.length - 30} more.</p>}
+          <p className="muted">Minimum gap between tables: {(settings.tableGap / 1000).toFixed(1)} m (change in ⚙ Settings).</p>
+        </>
+      )}
+    </Section>
+  )
 }

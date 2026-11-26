@@ -1,5 +1,4 @@
 import { useStore } from 'zustand'
-import { newLayout } from '../model/factory'
 import { openFile, saveToFile } from '../io/persist'
 import { redo, undo, usePlan, useUi, type Mode } from '../store/store'
 import { useDialog } from '../canvas/tools'
@@ -74,30 +73,14 @@ export function LayoutTabs() {
   const setUi = useUi((s) => s.set)
   const settings = usePlan((s) => s.data.settings)
 
-  const add = () => {
-    const name = prompt('Name this layout (e.g. Ceremony, Tea ceremony, Reception):', 'Ceremony')
-    if (!name) return
-    const style = confirm('Is this a theatre-style layout (rows of chairs, e.g. a ceremony)?\nOK = Theatre, Cancel = Banquet') ? 'theatre' : 'banquet'
-    const cur = layouts.find((l) => l.id === layoutId)
-    const l = newLayout(name, style)
-    // Reuse the same room and floor plan by default; most weddings flip the same hall.
-    if (cur) {
-      l.room = structuredClone(cur.room)
-      if (cur.background) l.background = { ...cur.background }
-      l.fixtures = cur.fixtures.map((f) => ({ ...f, id: crypto.randomUUID().slice(0, 10) }))
-    }
-    mutate((d) => void d.layouts.push(l))
-    setUi({ layoutId: l.id, selection: [] })
-  }
+  const openDialog = useDialog((s) => s.open)
+  const add = () => openDialog({ kind: 'add-layout' })
 
   return (
     <div className="layout-tabs" role="tablist" aria-label="Layouts">
       {layouts.map((l) => (
         <div key={l.id} className={`layout-tab ${l.id === layoutId ? 'active' : ''}`}>
-          <button role="tab" aria-selected={l.id === layoutId} onClick={() => setUi({ layoutId: l.id, selection: [], tool: null })} onDoubleClick={() => {
-            const n = prompt('Rename layout', l.name)
-            if (n) mutate((d) => void (d.layouts.find((x) => x.id === l.id)!.name = n))
-          }}>
+          <button role="tab" aria-selected={l.id === layoutId} title="Double-click to rename" onClick={() => setUi({ layoutId: l.id, selection: [], tool: null })} onDoubleClick={() => openDialog({ kind: 'rename-layout', id: l.id })}>
             {l.name} <small>{l.style === 'theatre' ? 'theatre' : 'banquet'}</small>
           </button>
           {layouts.length > 1 && l.id === layoutId && (

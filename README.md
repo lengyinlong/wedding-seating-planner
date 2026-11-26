@@ -17,7 +17,15 @@ See [docs/SPEC.md](docs/SPEC.md) for the full product spec and build phases.
 - **Saving:** autosave in the browser, a `.seatplan` bundle file (one zip holding everything), undo/redo, and named versions.
 - **Exports:** XLSX, PNG, and print/PDF (floor plan fitted to the page or at a true scale such as 1:100, per-table lists, an alphabetical "find your seat" list, and a caterer summary).
 
-Coming next: presets and auto-layout, the theatre row generator, auto-seat rules, smart-merge re-import, the Programme (order of service) and Day-of modes, DXF import, and an installable offline PWA.
+## Build phase 2 (smart helpers)
+
+- **Generate a layout** that fits the room: Chinese banquet (VIP table at the head of the march-in aisle, stage), Western rounds (head table, dance floor), long/family-style tables joined end to end, or cabaret (open side facing the stage). It builds around an existing stage and warns when the guests won't fit.
+- **Theatre rows** for ceremonies: centre or side aisles, row spacing, reserved front rows (bride's family on the left, groom's on the right), row labels that skip I and O, and seat numbers that continue across the aisle (A1…A30).
+- **Auto-seat** fills only empty seats and never moves anyone you placed. It keeps households, plus-ones and keep-together groups at one table, follows keep-apart and seat-near rules, and seats groups at neighbouring tables. An undo bar appears afterwards.
+- **Re-importing an updated guest list** matches guests by ID, then by exact name, then by close spelling. A review screen lists who changed, who's new and who's missing before anything is saved, and everyone's seat is kept.
+- **Spacing check-ups:** tables closer than the minimum gap, chairs colliding, tables blocking doors and fire exits, tables outside the room, and tables on top of pillars or bars. Each one is highlighted on the plan.
+
+Coming next: the Programme (order of service) and Day-of modes, DXF import, and an installable offline PWA.
 
 ## Develop
 

@@ -16,6 +16,11 @@ export type Dialog =
   | { kind: 'new-plan' }
   | { kind: 'help' }
   | { kind: 'dwg' }
+  | { kind: 'generate' }
+  | { kind: 'add-layout' }
+  | { kind: 'off-plan' }
+  | { kind: 'autoseat' }
+  | { kind: 'rename-layout'; id: string }
 
 export const useDialog = create<{ dialog: Dialog; open: (d: Dialog) => void; close: () => void }>()((set) => ({
   dialog: null,

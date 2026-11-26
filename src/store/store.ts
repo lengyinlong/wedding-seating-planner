@@ -109,6 +109,8 @@ interface UiState {
   saveHandleName: string | null
   dirtySinceFileSave: boolean
   toast: { text: string; kind: 'info' | 'error' } | null
+  /** Shown as an "Auto-seated N — Undo" bar after auto-seat. */
+  lastAutoSeat: { count: number; at: number } | null
   set: (p: Partial<UiState>) => void
 }
 
@@ -126,6 +128,7 @@ export const useUi = create<UiState>()((set) => ({
   saveHandleName: null,
   dirtySinceFileSave: false,
   toast: null,
+  lastAutoSeat: null,
   set: (p) => set(p),
 }))
 

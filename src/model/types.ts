@@ -18,6 +18,8 @@ export type TableShape =
   | 'halfmoon'
   | 'serpentine'
   | 'cocktail'
+  /** Theatre-style straight row of chairs (no table top). width = row length; chairs face the front (-y). */
+  | 'row'
 
 /** Which edges of a rectangular/square table get chairs. */
 export type RectSeating = 'all' | 'long-sides' | 'one-side' | 'ends-and-one-side'
@@ -59,6 +61,10 @@ export interface Table extends TableGeometry {
   number?: number
   name?: string
   vip?: boolean
+  /** Theatre rows / tables reserved for a party, e.g. "Bride's family". */
+  reserved?: string
+  /** Rows: number printed on the first chair (rows split by an aisle continue numbering). Default 1. */
+  seatStart?: number
 }
 
 export type FixtureCategory = 'av' | 'facilities' | 'structure' | 'stage' | 'food' | 'guest' | 'rooms'
@@ -149,6 +155,12 @@ export interface Guest {
   notes: string
 }
 
+/** Seating rules used by auto-seat and the check-ups. */
+export type SeatingRule =
+  | { id: Id; kind: 'together'; guestIds: Id[] }
+  | { id: Id; kind: 'apart'; guestIds: Id[] }
+  | { id: Id; kind: 'near'; guestIds: Id[]; fixtureKind: string }
+
 export interface Settings {
   chairWidth: Mm
   chairDepth: Mm
@@ -174,6 +186,7 @@ export interface WeddingData {
   settings: Settings
   tableTypes: TableType[]
   guests: Guest[]
+  rules: SeatingRule[]
   layouts: Layout[]
   snapshots: Snapshot[]
   createdAt: string

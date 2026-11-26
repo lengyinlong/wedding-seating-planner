@@ -93,6 +93,7 @@ export function defaultTableTypes(): Omit<TableType, 'id'>[] {
     { name: '1.5 m Half-moon', shape: 'halfmoon', width: 1500, depth: 750, seats: 4 },
     { name: 'Serpentine (90°)', shape: 'serpentine', width: 0, depth: 760, innerRadius: 1200, arcDeg: 90, arcSeating: 'outer', seats: 5 },
     { name: 'Cocktail (0.8 m)', shape: 'cocktail', width: 800, depth: 800, seats: 0 },
+    { name: 'Row of 10 chairs', shape: 'row', width: 5400, depth: 450, seats: 10 },
   ]
 }
 
@@ -104,4 +105,5 @@ export const SHAPE_LABELS: Record<TableType['shape'], string> = {
   halfmoon: 'Half-moon',
   serpentine: 'Serpentine',
   cocktail: 'Cocktail (standing)',
+  row: 'Row of chairs',
 }

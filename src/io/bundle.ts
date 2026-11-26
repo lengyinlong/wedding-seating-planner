@@ -73,6 +73,7 @@ export function migrate(raw: unknown): WeddingData {
     settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) },
     tableTypes: d.tableTypes ?? [],
     guests: d.guests ?? [],
+    rules: d.rules ?? [],
     snapshots: d.snapshots ?? [],
   }
 }

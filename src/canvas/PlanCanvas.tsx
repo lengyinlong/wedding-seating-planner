@@ -8,6 +8,8 @@ import { layoutBounds } from '../model/bounds'
 import { newFixture, tableFromType } from '../model/factory'
 import { hitSeat } from '../model/hit'
 import { nextFreeNumber } from '../model/labels'
+import { rowLabel } from '../model/presets'
+import { spacingIssues } from '../model/spacing'
 import { seatingForLayout } from '../model/seating'
 import { formatLength, MM_PER_FOOT } from '../model/units'
 import { mutateLayout, toast, useActiveLayout, useAssets, usePlan, useUi } from '../store/store'
@@ -81,6 +83,22 @@ export function PlanCanvas() {
   }, [selection, design, layout])
 
   const seating = useMemo(() => seatingForLayout(layout, guests), [layout, guests])
+  // For each row, the distance to the nearest row behind it (used to fit name labels).
+  const rowGaps = useMemo(() => {
+    const rows = layout.tables.filter((t) => t.shape === 'row')
+    const m: Record<string, number> = {}
+    for (const r of rows) {
+      const behind = rows.filter((o) => o.y > r.y + 10 && Math.abs(o.x - r.x) < (o.width + r.width) / 2).map((o) => o.y - r.y)
+      m[r.id] = behind.length ? Math.min(...behind) : 1600
+    }
+    return m
+  }, [layout.tables])
+  const issueBy = useMemo(() => {
+    const m: Record<string, 'warn' | 'error'> = {}
+    if (!design) return m
+    for (const i of spacingIssues(layout, settings)) for (const id of i.ids) if (m[id] !== 'error') m[id] = i.severity
+    return m
+  }, [design, layout, settings])
   const fActive = filtersActive(filters) || !!search.trim()
   const cmap = useMemo(() => colourMap(guests, colourBy), [guests, colourBy])
   const guestById = useMemo(() => {
@@ -122,7 +140,8 @@ export function PlanCanvas() {
         if (!type) return
         const placed = layout.tables.filter((t) => t.typeId === type.id).length
         const t = tableFromType(type, sx, sy)
-        if (t.shape !== 'cocktail') t.number = nextFreeNumber(layout.tables, settings.skipNumbers)
+        if (t.shape === 'row') t.name = rowLabel(layout.tables.filter((x) => x.shape === 'row').length)
+        else if (t.shape !== 'cocktail') t.number = nextFreeNumber(layout.tables, settings.skipNumbers)
         mutateLayout((l) => void l.tables.push(t))
         setUi({ selection: [t.id] })
         if (type.quantity != null && placed + 1 > type.quantity) toast(`Heads up: the venue only has ${type.quantity} × ${type.name}. You've placed ${placed + 1}.`, 'error')
@@ -350,7 +369,9 @@ export function PlanCanvas() {
               guestById={guestById}
               showNames={seatingMode && view.scale > 0.025}
               nameSize={Math.min(Math.max(170, 9 / view.scale), 260)}
+              rowGap={t.shape === 'row' ? rowGaps[t.id] : undefined}
               highlightGuest={seatingMode && selection.length === 1 ? selection[0] : null}
+              issue={issueBy[t.id]}
               dropTarget={dropHit?.tableId === t.id ? { seat: dropHit.seat } : null}
               snap={snap}
               onSelect={(e) => (design ? select(t.id, e) : undefined)}
