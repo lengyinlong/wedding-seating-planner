@@ -6,6 +6,8 @@ A free, private, **to-scale** wedding seating planner that runs in the browser. 
 
 See [docs/SPEC.md](docs/SPEC.md) for the full product spec and build phases.
 
+**Using the app? Read [docs/LIMITATIONS.md](docs/LIMITATIONS.md) first.** It covers saving and backups, privacy, scale accuracy, what the check-ups do and don't cover, and other things worth knowing.
+
 ## What works today (build phase 1)
 
 - **Design mode:** upload a floor plan (PNG/JPG/SVG/PDF), set its scale by clicking two points and typing the real distance, or draw/size the room yourself.
