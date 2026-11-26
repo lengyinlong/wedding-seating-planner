@@ -54,14 +54,84 @@ See [docs/SPEC.md](docs/SPEC.md) for the full product spec and build phases.
 
 All four build phases in [docs/SPEC.md](docs/SPEC.md) are now implemented.
 
-## Develop
+## Run it locally
+
+### 1. What you need
+
+- **Node.js 22 LTS** (20.19 or newer also works). Check with `node -v`, and get it from [nodejs.org](https://nodejs.org/) if needed. npm comes with it.
+- **Git**
+- A modern browser. Chrome or Edge is recommended; Firefox and Safari work too.
+
+### 2. Get the code
+
+```sh
+git clone https://github.com/lengyinlong/wedding-seating-planner.git
+cd wedding-seating-planner
+```
+
+> The app is on the `build/phase-1-2` branch until it's merged into `main`. If `main` only has a README and LICENSE, run `git checkout build/phase-1-2`.
+
+### 3. Install and start
 
 ```sh
 npm install
-npm run dev        # http://localhost:5173
-npm test           # unit tests (Vitest)
-npm run e2e        # browser tests (Playwright; run `npx playwright install chromium` once)
-npm run build
+npm run dev
 ```
 
-> Windows note: run `npm test` from a shell whose current directory uses an upper-case drive letter (`C:\…`). A lower-case `c:\…` path makes Vitest load itself twice and fail with "Cannot read properties of undefined (reading 'config')".
+Open **http://localhost:5173** in your browser. The first-run wizard appears; choose **Explore a sample wedding** for a quick tour.
+
+The page reloads automatically when you edit the code. Stop the server with `Ctrl+C`.
+
+To try it on a tablet or phone on the same Wi-Fi, run `npm run dev -- --host` and open the **Network** address it prints.
+
+### 4. Try the production build (offline and installable)
+
+Offline mode and "Install app" only work in the production build, not in `npm run dev`.
+
+```sh
+npm run build      # type-checks and builds into dist/
+npm run preview    # serves dist/ at http://localhost:4173
+```
+
+Open http://localhost:4173. After the first load you can go offline and it keeps working. Chrome and Edge also show an **Install** icon in the address bar.
+
+To host it, upload the `dist/` folder to any static host (Cloudflare Pages, GitHub Pages, Netlify…). There's no server or database to set up.
+
+### 5. Tests and checks
+
+```sh
+npm test                          # unit tests (Vitest)
+npx playwright install chromium   # once, before the first browser-test run
+npm run e2e                       # browser tests (Playwright; starts the dev server for you)
+npm run lint                      # oxlint
+```
+
+To run the offline (PWA) browser test against the production build, start `npm run preview` in one terminal, then in another:
+
+```sh
+# macOS / Linux / Git Bash
+PREVIEW=1 BASE_URL=http://localhost:4173 npx playwright test -g offline
+```
+
+```powershell
+# Windows PowerShell
+$env:PREVIEW=1; $env:BASE_URL='http://localhost:4173'; npx playwright test -g offline
+```
+
+### Troubleshooting
+
+- **On Windows, `npm test` fails with "Cannot read properties of undefined (reading 'config')".** Your terminal's folder path starts with a lower-case drive letter (`c:\…`), which VS Code often does. Open a new terminal, `cd` to the folder using an upper-case `C:\…` path, and run it again.
+- **Port 5173 is already in use.** Run `npm run dev -- --port 5180`, or any other free port.
+- **`npm install` shows audit warnings.** The moderate ones come from the build-time tooling for the offline app (workbox). They aren't part of the app your browser loads.
+- **A plan from another browser doesn't show up.** Plans are saved per browser. Use **Save / Download** in one browser and **Open…** in the other.
+
+### Project layout
+
+| Path | What's there |
+|---|---|
+| `src/model/` | Data model and pure logic: units, table geometry, presets, auto-seat, spacing checks, programme timeline |
+| `src/io/` | Files: `.seatplan` bundles, autosave (IndexedDB), floor-plan import (PDF, DXF, photos), exports, day-of sheets |
+| `src/canvas/` | The to-scale floor-plan canvas (Konva) |
+| `src/ui/` | Panels, dialogs and modes |
+| `e2e/` | Playwright browser tests |
+| `docs/` | Product spec and the user limitations guide |
