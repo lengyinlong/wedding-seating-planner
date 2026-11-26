@@ -19,6 +19,7 @@ export function TopBar() {
   const mode = useUi((s) => s.mode)
   const setUi = useUi((s) => s.set)
   const dirty = useUi((s) => s.dirtySinceFileSave)
+  const showProgramme = useUi((s) => s.showProgramme)
   const handle = useUi((s) => s.saveHandleName)
   const open = useDialog((s) => s.open)
   const canUndo = useStore(usePlan.temporal, (s) => s.pastStates.length > 0)
@@ -52,6 +53,9 @@ export function TopBar() {
           {dirty && <span className="dot" aria-label="unsaved changes" />}
         </button>
         <button onClick={() => open({ kind: 'export' })}>Export / Print</button>
+        <button className={showProgramme ? 'active' : ''} onClick={() => setUi({ showProgramme: !showProgramme })} title="Glance at the order of service" aria-pressed={showProgramme}>
+          Order of service
+        </button>
         <button onClick={() => open({ kind: 'snapshots' })} title="Named restore points">
           Versions
         </button>

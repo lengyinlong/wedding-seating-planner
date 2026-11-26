@@ -46,6 +46,7 @@ export function newWedding(name = 'Our Wedding', units: UnitSystem = 'metric'): 
     tableTypes: defaultTableTypes().map((t) => ({ ...t, id: newId() })),
     guests: [],
     rules: [],
+    programmes: [],
     layouts: [newLayout('Reception')],
     snapshots: [],
     createdAt: now,

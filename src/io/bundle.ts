@@ -74,6 +74,7 @@ export function migrate(raw: unknown): WeddingData {
     tableTypes: d.tableTypes ?? [],
     guests: d.guests ?? [],
     rules: d.rules ?? [],
+    programmes: d.programmes ?? [],
     snapshots: d.snapshots ?? [],
   }
 }

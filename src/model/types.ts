@@ -161,6 +161,46 @@ export type SeatingRule =
   | { id: Id; kind: 'apart'; guestIds: Id[] }
   | { id: Id; kind: 'near'; guestIds: Id[]; fixtureKind: string }
 
+export interface AvCues {
+  music?: string
+  video?: string
+  lights?: string
+  mic?: string
+  other?: string
+}
+
+export interface ProgrammeItem {
+  id: Id
+  title: string
+  durationMin: number
+  /** "HH:MM" — pin this item to a clock time; otherwise it starts when the previous item ends. */
+  fixedTime?: string
+  /** People responsible (free text, matched case/space-insensitively). */
+  owners: string[]
+  /** A fixture on the linked layout (stage, screen, …). */
+  locationFixtureId?: Id
+  locationText?: string
+  av: AvCues
+  notes: string
+  /** Show on the guest-facing programme. */
+  guestFacing: boolean
+  /** Optional wording for guests (defaults to the title). */
+  guestText?: string
+}
+
+/** One order of service (e.g. Tea ceremony, Ceremony, Reception). */
+export interface Programme {
+  id: Id
+  name: string
+  /** Layout this event happens in (for locations). */
+  layoutId?: Id
+  /** "YYYY-MM-DD" (optional; enables live now/next on the day). */
+  date?: string
+  /** "HH:MM" */
+  startTime: string
+  items: ProgrammeItem[]
+}
+
 export interface Settings {
   chairWidth: Mm
   chairDepth: Mm
@@ -187,11 +227,14 @@ export interface WeddingData {
   tableTypes: TableType[]
   guests: Guest[]
   rules: SeatingRule[]
+  programmes: Programme[]
   layouts: Layout[]
   snapshots: Snapshot[]
   createdAt: string
   updatedAt: string
   lastBackupAt?: string
+  /** When day-of sheets were last generated, and a fingerprint of what they contained. */
+  crewSheets?: { at: string; hash: string }
 }
 
 /** Binary assets (floor plan images/pdfs) live outside the JSON. */

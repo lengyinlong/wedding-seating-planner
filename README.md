@@ -25,7 +25,23 @@ See [docs/SPEC.md](docs/SPEC.md) for the full product spec and build phases.
 - **Re-importing an updated guest list** matches guests by ID, then by exact name, then by close spelling. A review screen lists who changed, who's new and who's missing before anything is saved, and everyone's seat is kept.
 - **Spacing check-ups:** tables closer than the minimum gap, chairs colliding, tables blocking doors and fire exits, tables outside the room, and tables on top of pillars or bars. Each one is highlighted on the plan.
 
-Coming next: the Programme (order of service) and Day-of modes, DXF import, and an installable offline PWA.
+## Build phase 3 (Programme & Day-of)
+
+- **Programme mode** holds the order of service for each event (tea ceremony, ceremony, reception…).
+  - Start from a template (Chinese wedding dinner, Western reception, ceremony, tea ceremony) or a blank list.
+  - Times flow automatically: change a duration and everything after it shifts. You can pin an item to a fixed time, and overlaps and breaks are flagged.
+  - Each item can have the people responsible, a location linked to a fixture on the floor plan, AV and music cues, notes for the crew, and its own wording for guests.
+  - A people list catches the same person spelled two ways ("Uncle Tan" vs "Uncle Tann") so their sheets aren't split.
+- **Order of service drawer:** a read-only view you can open from any mode, with now and next highlighted.
+- **Printouts:**
+  - A full run sheet (time, what, who, where, AV), one A4 landscape page per event.
+  - A pretty A5 guest programme showing only items marked for guests.
+- **Day-of mode:**
+  - A live now/next view and a guest-seat finder for the couple's phone.
+  - **Send to crew** creates one self-contained HTML file per person, plus a reception-desk sheet (guest search with tables and seats, dietary needs optional) and a full run sheet. The files open offline on any phone; each person's parts are starred and summarised at the top, and now/next updates live on the day. They can include the floor plans with names.
+  - Files download as a zip, or go straight to WhatsApp/email through the phone's share sheet where supported. You're warned when plans have changed since you last sent sheets.
+
+Coming next (phase 4): DXF import, photo perspective correction, optional editable data inside PNG/PDF exports, venue templates, offline install (PWA), a sample wedding and a first-run wizard.
 
 ## Develop
 

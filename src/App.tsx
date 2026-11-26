@@ -11,11 +11,15 @@ import { GuestPanel, SeatingInspector } from './ui/GuestPanel'
 import { deleteSelection, duplicateSelection, Inspector } from './ui/Inspector'
 import { LayoutTabs, TopBar } from './ui/TopBar'
 import { FIXTURE_BY_KIND } from './model/catalog'
+import { ProgrammeMode } from './ui/ProgrammeMode'
+import { DayOfMode } from './ui/DayOfMode'
+import { ProgrammeDrawer } from './ui/ProgrammeDrawer'
 
 export default function App() {
   const [ready, setReady] = useState(false)
   const mode = useUi((s) => s.mode)
   const toast = useUi((s) => s.toast)
+  const busy = useUi((s) => s.busy)
 
   useEffect(() => {
     startPersistence().then(() => setReady(true))
@@ -44,8 +48,16 @@ export default function App() {
             {mode === 'design' ? <Inspector /> : <SeatingInspector />}
           </aside>
         </div>
+      ) : mode === 'programme' ? (
+        <ProgrammeMode />
       ) : (
-        <ComingSoon mode={mode} />
+        <DayOfMode />
+      )}
+      <ProgrammeDrawer />
+      {busy && (
+        <div className="busy" role="status" aria-live="polite">
+          <div>{busy}</div>
+        </div>
       )}
       <Dialogs />
       {toast && (
@@ -114,20 +126,6 @@ function BackupBanner() {
       <button className="link" onClick={() => setDismissed(true)}>
         Later
       </button>
-    </div>
-  )
-}
-
-function ComingSoon({ mode }: { mode: string }) {
-  return (
-    <div className="coming-soon">
-      <h2>{mode === 'programme' ? 'Programme (order of service)' : 'Day-of'}</h2>
-      <p>This mode is part of the next build phase.</p>
-      <p className="muted">
-        {mode === 'programme'
-          ? 'Timeline with times, who is responsible, where on the floor plan, and AV/music cues — printable run sheet and guest programme.'
-          : 'Per-person offline sheets for the MC, AV crew and receptionist (with guest search), highlighting their own segments.'}
-      </p>
     </div>
   )
 }

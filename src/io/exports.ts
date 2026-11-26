@@ -5,7 +5,7 @@ import { seatingForLayout } from '../model/seating'
 import type { Guest, Layout, WeddingData } from '../model/types'
 import { formatLength } from '../model/units'
 import { stageRef, useView } from '../canvas/view'
-import { useUi } from '../store/store'
+import { EMPTY_FILTERS, useUi } from '../store/store'
 import { download } from './files'
 import { SIDE_LABELS, RSVP_LABELS } from '../ui/guestView'
 
@@ -14,11 +14,14 @@ const nextFrame = () => new Promise((r) => requestAnimationFrame(() => requestAn
 /** Render the active layout (whole room, not just what's on screen) to a PNG data URL. */
 export async function renderLayoutPng(data: WeddingData, layout: Layout, opts: { mode: 'design' | 'seating'; maxPx?: number }): Promise<{ url: string; widthMm: number; heightMm: number }> {
   const ui = useUi.getState()
-  const prev = { mode: ui.mode, selection: ui.selection, layoutId: ui.layoutId, tool: ui.tool }
-  ui.set({ mode: opts.mode, selection: [], layoutId: layout.id, tool: null })
+  const prev = { mode: ui.mode, selection: ui.selection, layoutId: ui.layoutId, tool: ui.tool, showGrid: ui.showGrid, filters: ui.filters, search: ui.search }
+  ui.set({ mode: opts.mode, selection: [], layoutId: layout.id, tool: null, showGrid: false, filters: EMPTY_FILTERS, search: '' })
   await nextFrame()
-  const st = stageRef.current
+  let st = stageRef.current
   if (!st) throw new Error('Canvas not ready')
+  // A freshly mounted canvas loads the floor-plan image asynchronously; wait for it.
+  if (layout.background) for (let i = 0; i < 60 && !stageRef.current?.findOne('.bg'); i++) await nextFrame()
+  st = stageRef.current!
   const v = useView.getState()
   const b = layoutBounds(layout, data.settings.chairDepth)
   const pad = 600
@@ -249,6 +252,11 @@ export async function printPlan(data: WeddingData, layout: Layout, o: PrintOptio
     table.alpha td, table.alpha th { border-bottom: 0.2mm solid #ccc; padding: 1.2mm 2mm; text-align: left; }
   </style></head><body>${parts.join('')}</body></html>`
 
+  await printHtmlDocument(html)
+}
+
+/** Print an HTML document via a hidden iframe (the browser offers "Save as PDF"). */
+export async function printHtmlDocument(html: string) {
   const frame = document.createElement('iframe')
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
   document.body.appendChild(frame)

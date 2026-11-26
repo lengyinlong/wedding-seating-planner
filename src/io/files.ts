@@ -13,7 +13,7 @@ export interface FsFileHandle {
 type SavePicker = (opts: unknown) => Promise<FsFileHandle>
 type OpenPicker = (opts: unknown) => Promise<FsFileHandle[]>
 
-const w = window as unknown as { showSaveFilePicker?: SavePicker; showOpenFilePicker?: OpenPicker }
+const w = (typeof window === 'undefined' ? {} : window) as unknown as { showSaveFilePicker?: SavePicker; showOpenFilePicker?: OpenPicker }
 
 export const canSaveInPlace = typeof w.showSaveFilePicker === 'function'
 

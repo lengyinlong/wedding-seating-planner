@@ -111,6 +111,10 @@ interface UiState {
   toast: { text: string; kind: 'info' | 'error' } | null
   /** Shown as an "Auto-seated N — Undo" bar after auto-seat. */
   lastAutoSeat: { count: number; at: number } | null
+  /** Full-screen "working…" message (e.g. while rendering floor plans). */
+  busy: string | null
+  /** Order-of-service drawer open (available in every mode). */
+  showProgramme: boolean
   set: (p: Partial<UiState>) => void
 }
 
@@ -129,6 +133,8 @@ export const useUi = create<UiState>()((set) => ({
   dirtySinceFileSave: false,
   toast: null,
   lastAutoSeat: null,
+  busy: null,
+  showProgramme: false,
   set: (p) => set(p),
 }))
 

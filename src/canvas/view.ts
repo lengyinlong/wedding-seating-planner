@@ -43,4 +43,4 @@ export function screenToWorld(p: { x: number; y: number }) {
 }
 
 // Expose the viewport to end-to-end tests in development builds only.
-if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__seatView = useView
+if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as Record<string, unknown>).__seatView = useView
