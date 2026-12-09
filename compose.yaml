@@ -1,0 +1,7 @@
+services:
+  seat-planner:
+    build: .
+    image: wedding-seating-planner
+    ports:
+      - "8080:80"
+    restart: unless-stopped

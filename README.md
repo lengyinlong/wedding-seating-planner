@@ -97,6 +97,18 @@ Open http://localhost:4173. After the first load you can go offline and it keeps
 
 To host it, upload the `dist/` folder to any static host (Cloudflare Pages, GitHub Pages, Netlify…). There's no server or database to set up.
 
+#### Host it with Docker (e.g. on a TrueNAS or home server)
+
+On the machine that will host it, clone the repo and run:
+
+```sh
+docker compose up -d --build
+```
+
+It's then at `http://<server-ip>:8080` (change `8080` in `compose.yaml` if that port is taken). On TrueNAS SCALE, clone into a dataset and run that command from the TrueNAS shell. To update: `git pull`, then the same command again.
+
+Plans still live in each visitor's browser and `.seatplan` files, not on the server. Over plain `http://` to an IP address, browsers turn off offline mode, "Install app" and save-in-place (Save downloads a file instead). For those, put it behind HTTPS, e.g. your existing reverse proxy.
+
 ### 5. Tests and checks
 
 ```sh
